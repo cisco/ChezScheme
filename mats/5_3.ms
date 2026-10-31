@@ -5658,6 +5658,11 @@
     (equal?
       (list ($logbit?-foo 2 4) ($logbit?-foo 3 3))
       '(yes no)))
+  ;; bit indices that are 31 modulo 32, the top bit of a 32-bit bigit
+  (logbit? 31 (- (expt 2 70) 1))
+  (logbit? 63 (- (expt 2 70) 1))
+  (not (logbit? 31 (- (expt 2 70))))
+  (logbit? 31 (- -1 (expt 2 70)))
 )
 
 (mat bitwise-bit-set? ; same as logbit?
@@ -5936,6 +5941,18 @@
   (eqv? (logbit0 (+ (most-positive-fixnum) 1) 0) 0)
   (eqv? (logbit0 (+ (most-positive-fixnum) 1) 5) 5)
   (eqv? (logbit0 (expt 2 100) 7) 7)
+  ;; the C implementation, which inlined `logbit0` reaches only for
+  ;; bignums and large bit indices, with a fixnum and bit indices
+  ;; at and beyond the width of a C `int`
+  (eqv? (#%$logbit0 31 (- (expt 2 50) 1)) (- (expt 2 50) 1 (expt 2 31)))
+  (eqv? (#%$logbit0 40 (- (expt 2 50) 1)) (- (expt 2 50) 1 (expt 2 40)))
+  (eqv? (#%$logbit0 40 -1) (- -1 (expt 2 40)))
+  ;; bignums with bit indices that are 31 modulo 32, the top bit of a
+  ;; 32-bit bigit
+  (eqv? (logbit0 31 (- (expt 2 70) 1)) (- (expt 2 70) 1 (expt 2 31)))
+  (eqv? (logbit0 63 (- (expt 2 70) 1)) (- (expt 2 70) 1 (expt 2 63)))
+  (eqv? (logbit0 31 (- -1 (expt 2 70))) (- -1 (expt 2 70) (expt 2 31)))
+  (eqv? (logbit0 63 (- -1 (expt 2 70))) (- -1 (expt 2 70) (expt 2 63)))
 )
 
 (mat logbit1
@@ -6077,6 +6094,12 @@
   (eqv? (logbit1 (+ (most-positive-fixnum) 1) -5) -5)
   (eqv? (logbit1 (expt 2 100) -1) -1)
   (eqv? (logbit1 (expt 2 100) -5) -5)
+  ;; bignums with bit indices that are 31 modulo 32, the top bit of a
+  ;; 32-bit bigit
+  (eqv? (logbit1 31 (expt 2 70)) (+ (expt 2 70) (expt 2 31)))
+  (eqv? (logbit1 63 (expt 2 70)) (+ (expt 2 70) (expt 2 63)))
+  (eqv? (logbit1 31 (- (expt 2 70))) (+ (- (expt 2 70)) (expt 2 31)))
+  (eqv? (logbit1 63 (- (expt 2 70))) (+ (- (expt 2 70)) (expt 2 63)))
 )
 
 (mat bitwise-copy-bit ; adapted from logbit0 and logbit1 above
