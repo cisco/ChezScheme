@@ -2088,14 +2088,133 @@
             (lambda (src sexpr e1 e2)
               (or (nanopass-case (L7 Expr) e2
                     [(quote ,d)
-                     (let ([i (target-fixnum-power-of-two d)])
-                       (and i (build-fx/p2 e1 i)))]
+                     (or (let ([i (target-fixnum-power-of-two d)])
+                           (and i (build-fx/p2 e1 i)))
+                         (build-fx/magic e1 d))]
                     [else #f])
                   (if (constant integer-divide-instruction)
                       (build-fix (%inline / ,e1 ,e2))
                       `(call ,(make-info-call src sexpr #f #f #f) #f
                          ,(lookup-primref 3 '$fx/)
                          ,e1 ,e2)))))
+
+          (define magic-divide-constants
+            ; Granlund-Montgomery round-up method for unsigned division by
+            ; invariant ad: with N=64, l = ceil(log2 ad),
+            ; m = floor(2^(N+l)/ad) + 1 and e = ad*m - 2^(N+l), the
+            ; quotient (m*x) >> (N+l) equals floor(x/ad) for all 64-bit
+            ; x when e <= 2^l; then the low 64 bits of m suffice, with
+            ; the correction (mulhi + x) required iff m >= 2^N.  Returns
+            ; (m-sig sh add?) or #f when the side condition fails.
+            (lambda (ad)
+              (and (integer? ad) (> ad 1)
+                   (let* ([N 64]
+                          [l (bitwise-length (- ad 1))]
+                          [p (+ N l)]
+                          [base (expt 2 p)]
+                          [mf (+ (quotient base ad) 1)]
+                          [e (- (* ad mf) base)])
+                     (and (<= e (expt 2 l))
+                          (let ([m64 (mod mf (expt 2 N))])
+                            (list (if (>= m64 (expt 2 63)) (- m64 (expt 2 64)) m64)
+                                  l
+                                  (>= mf (expt 2 N)))))))))
+
+          (define magic-divide-verify
+            ; compile-time spot check of the magic against exact division
+            ; over boundary fixnums and a deterministic pseudo-random
+            ; sample; decline the optimization on any mismatch
+            (lambda (d msig sh add?)
+              (let ([m (mod msig (expt 2 64))]
+                    [two^64 (expt 2 64)]
+                    [two^sh (expt 2 sh)]
+                    [limit (expt 2 (- (constant fixnum-bits) 1))]
+                    [modulus (expt 2 (constant fixnum-bits))])
+                (define (magic x)
+                  (let* ([ax (abs x)]
+                         [h (quotient (* m ax) two^64)]
+                         [q (quotient (if add? (+ h ax) h) two^sh)]
+                         [q (* q (if (< x 0) -1 1))])
+                    (if (< d 0) (- q) q)))
+                (define (ok? x) (= (truncate (/ x d)) (magic x)))
+                (and (ok? 0) (ok? 1) (ok? -1) (ok? 2) (ok? -2)
+                     (ok? (abs d)) (ok? (- (abs d)))
+                     (ok? (+ (abs d) 1)) (ok? (- (+ (abs d) 1)))
+                     (ok? (- (abs d) 1)) (ok? (- (- (abs d) 1)))
+                     (ok? (* (abs d) 2)) (ok? (- (* (abs d) 2)))
+                     (ok? limit) (ok? (- limit))
+                     (ok? (- 1 limit)) (ok? (- (- limit 1)))
+                     (ok? (constant most-positive-fixnum)) (ok? (constant most-negative-fixnum))
+                     (let loop ([k 0] [s 123456789])
+                       (or (fx= k 256)
+                           (let* ([s2 (mod (+ (* s 1103515245) 12345) modulus)]
+                                  [x (- s2 limit)])
+                             (and (ok? x) (loop (fx+ k 1) s2)))))))))
+
+          (define build-fx/magic
+            ; strength-reduce division by an invariant constant to
+            ; abs/sign splitting around an unsigned mul-high by the magic
+            ; number (see magic-divide-constants); declines to #f when
+            ; the magic does not exist or fails verification, or for the
+            ; special divisors handled elsewhere (0, +-1, powers of two)
+            (lambda (e1 d)
+              (and (constant magic-divide-instruction)
+                   (target-fixnum? d)
+                   (not (= d 0))
+                   (let ([mg (magic-divide-constants (abs d))])
+                     (and mg
+                          (magic-divide-verify d (car mg) (cadr mg) (caddr mg))
+                          (let ([msig (car mg)] [sh (cadr mg)] [add? (caddr mg)])
+                            (bind #t (e1)
+                              (let ([raw (make-assigned-tmp 'raw)]
+                                    [msk (make-assigned-tmp 'msk)]
+                                    [ax (make-assigned-tmp 'ax)]
+                                    [hi (make-assigned-tmp 'hi)]
+                                    [mm (make-assigned-tmp 'mm)]
+                                    [q (make-assigned-tmp 'q)])
+                                ; the seq is assembled with list ops because
+                                ; ,@ is not valid inside cpprim's templates
+                                (let* ([minus-a (if (< d 0) msk q)]
+                                       [minus-b (if (< d 0) q msk)]
+                                       [eff0
+                                        (list
+                                          `(set! ,raw ,(%inline sra ,e1 (immediate ,(constant fixnum-offset))))
+                                          `(set! ,msk ,(%inline sra ,raw (immediate ,(fx- (constant ptr-bits) 1))))
+                                          `(set! ,ax ,(%inline logxor ,raw ,msk))
+                                          `(set! ,ax ,(%inline - ,ax ,msk))          ; |x|
+                                          ; movabs (an immediate, not a
+                                          ; literal: umulhi needs the raw
+                                          ; 64-bit multiplier in a register)
+                                          `(set! ,mm (immediate ,msig))
+                                          ; the kill info must be on the
+                                          ; inline (not the instruction's asm
+                                          ; node) so the register allocator
+                                          ; sees it while ax may live in %rdx
+                                          `(set! ,hi (inline ,(make-info-kill* (reg-list %rdx)) ,%umulhi ,ax ,mm))
+                                          `(set! ,q ,hi))]
+                                       [eff1 (if add?
+                                               (append eff0 (list `(set! ,q ,(%inline + ,q ,ax))))
+                                               eff0)]
+                                       [eff2 (append eff1
+                                               (list
+                                                 `(set! ,q ,(%inline srl ,q (immediate ,sh)))
+                                                 `(set! ,q ,(%inline logxor ,q ,msk))
+                                                 ; re-sign: trunc(x/d), d's sign folded in
+                                                 `(set! ,q ,(%inline - ,minus-a ,minus-b))
+                                                 `(set! ,q ,(%inline sll ,q (immediate ,(constant fixnum-offset))))))])
+                                  ; the nested seq is assembled with list ops
+                                  ; because ,@ is not valid inside cpprim's
+                                  ; templates; the tmps are let-bound (with
+                                  ; dead initializers) so the register
+                                  ; allocator assigns them locations
+                                  `(let ([,raw (immediate 0)]
+                                         [,msk (immediate 0)]
+                                         [,ax (immediate 0)]
+                                         [,hi (immediate 0)]
+                                         [,mm (immediate 0)]
+                                         [,q (immediate 0)])
+                                     ,(fold-right (lambda (e acc) `(seq ,e ,acc))
+                                        q eff2)))))))))))
 
           (define-inline 3 fx/
             [(e) (build-fx/ src sexpr `(quote 1) e)]

@@ -455,6 +455,21 @@
                      [(fpsel=) '(ne p)])
                    z x y u v)])
 
+  (define-instruction value (umulhi)
+    ; unsigned 64x64 -> high 64 multiply, for magic-constant division.
+    ; Clobbers %rdx (kill info); result copied from %rax.
+    (definitions
+      (define go
+        (lambda (z x y)
+          (let ([urax (make-precolored-unspillable 'urax %rax)])
+            (with-output-language (L15d Effect)
+              (seq
+                `(set! ,(make-live-info) ,urax ,x)
+                `(set! ,(make-live-info) ,urax (asm ,(make-info-kill* (reg-list %rdx)) ,asm-umulhi ,urax ,y))
+                `(set! ,(make-live-info) ,z ,urax)))))))
+    [(op (z mem) (x ur) (y ur)) (go z x y)]
+    [(op (z ur) (x ur) (y ur)) (go z x y)])
+
   (define-instruction value (+/ovfl +/carry) ; must set condition codes, so can't use lea
     [(op (z mem) (x z) (y ur imm32))
      `(set! ,(make-live-info) ,z (asm ,info ,asm-add ,z ,y))]
@@ -1006,7 +1021,7 @@
                      asm-logtest asm-fp-relop asm-relop asm-push asm-indirect-jump asm-literal-jump
                      asm-direct-jump asm-return-address asm-jump asm-conditional-jump
                      asm-lea1 asm-lea2 asm-select asm-select-bit
-                     asm-indirect-call asm-condition-code
+                     asm-umulhi asm-indirect-call asm-condition-code
                      asm-fl-cvt asm-store-single asm-load-single asm-fpt asm-fptrunc asm-div asm-popcount
                      asm-exchange asm-pause asm-debug asm-locked-incr asm-locked-decr asm-locked-cmpxchg
                      asm-fpsqrt asm-fpround asm-fpfma asm-fpop-2 asm-fpminmax asm-fpmove asm-fpmove128 asm-fpcast asm-fpsingle
@@ -1124,7 +1139,7 @@
   (define-op bswap (#;l *) bswap-op)
  
   (define-op divsax (*) unary-op   #b1111011  #b111)
-  #;(define-op mulsax (*) unary-op   #b1111011  #b100)
+  (define-op mulsax (*) unary-op   #b1111011  #b100)
   (define-op muls mulq-op #b10101111)
   (define-op mulsi muliq-op    #b01101001)
 
@@ -2317,6 +2332,14 @@
                                   code*
                                   (emit asli `(imm ,shift) dest code*))])
                   code*))))))))
+
+  (define asm-umulhi
+    ; unsigned mul high half: rdx:rax = src-rax * x; high half moved to rax
+    (lambda (code* dest-rax src-rax x)
+      (Trivit (x)
+        (safe-assert (and (eq? dest-rax %rax) (eq? src-rax %rax)))
+        (emit mulsax x
+          (emit mov (cons 'reg %rdx) (cons 'reg %rax) code*)))))
 
   (define asm-div
     (lambda (code* dest-rax src-rax src-rdx src2)

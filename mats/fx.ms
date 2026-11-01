@@ -1409,6 +1409,48 @@
    (test-cp0-expansion eqv? '(fx/ 1) 1)
    (test-cp0-expansion eqv? '(fx/ -1) -1)
    (test-cp0-expansion eqv? '(fx/ 19 3 2) 3)
+   (let ([d*f* (list
+                 (cons -8 (lambda (x) (fx/ x -8)))
+                 (cons -4 (lambda (x) (fx/ x -4)))
+                 (cons -2 (lambda (x) (fx/ x -2)))
+                 (cons 3 (lambda (x) (fx/ x 3)))
+                 (cons -3 (lambda (x) (fx/ x -3)))
+                 (cons 5 (lambda (x) (fx/ x 5)))
+                 (cons -5 (lambda (x) (fx/ x -5)))
+                 (cons 6 (lambda (x) (fx/ x 6)))
+                 (cons -6 (lambda (x) (fx/ x -6)))
+                 (cons 7 (lambda (x) (fx/ x 7)))
+                 (cons -7 (lambda (x) (fx/ x -7)))
+                 (cons 9 (lambda (x) (fx/ x 9)))
+                 (cons -9 (lambda (x) (fx/ x -9)))
+                 (cons 10 (lambda (x) (fx/ x 10)))
+                 (cons -10 (lambda (x) (fx/ x -10)))
+                 (cons 11 (lambda (x) (fx/ x 11)))
+                 (cons -11 (lambda (x) (fx/ x -11)))
+                 (cons 31 (lambda (x) (fx/ x 31)))
+                 (cons -31 (lambda (x) (fx/ x -31)))
+                 (cons 33 (lambda (x) (fx/ x 33)))
+                 (cons -33 (lambda (x) (fx/ x -33)))
+                 (cons 65537 (lambda (x) (fx/ x 65537)))
+                 (cons -65537 (lambda (x) (fx/ x -65537))))]
+         [x* (list 0 1 -1 2 -2 3 -3 4 -4 5 -5 7 -7 8 -8 10 -10
+                   15 -15 16 -16 31 -31 32 -32 63 -63 64 -64 65 -65
+                   127 -127 128 -128 65536 -65536 65537 -65537
+                   (most-positive-fixnum) (most-negative-fixnum)
+                   (quotient (most-positive-fixnum) 2)
+                   (quotient (most-negative-fixnum) 2)
+                   (quotient (most-positive-fixnum) 3)
+                   (quotient (most-negative-fixnum) 3))])
+     (for-each
+       (lambda (d*f)
+         (let ([d (car d*f)] [f (cdr d*f)])
+           (for-each
+             (lambda (x)
+               (unless (eqv? (f x) (quotient x d))
+                 (error 'fx/ "mismatch for constant divisor" x d)))
+             (append x* (list d (- d) (+ (abs d) 1) (- (+ (abs d) 1)))))))
+       d*f*)
+     #t)
  )
 
 (mat fxzero?
