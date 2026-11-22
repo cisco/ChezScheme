@@ -116,6 +116,7 @@
          screen-resize! screen-rows screen-cols
          ee-winch? ee-char-ready? ee-peek-char ee-read-char
          ee-write-char ee-display-string ee-flush
+         char-width string-width
          move-cursor-up move-cursor-right move-cursor-left move-cursor-down
          scroll-reverse clear-eol clear-eos clear-screen
          carriage-return line-feed
@@ -134,6 +135,7 @@
   (define init-term (foreign-procedure "(cs)ee_init_term" (iptr iptr) boolean))
   (define $ee-read-char (foreign-procedure "(cs)ee_read_char" (boolean) scheme-object))
   (define $ee-write-char (foreign-procedure "(cs)ee_write_char" (wchar_t) void))
+  (define ee-char-width (foreign-procedure "(cs)ee_char_width" (wchar_t) int))
   (define ee-flush (foreign-procedure "(cs)ee_flush" () void))
   (define get-screen-size (foreign-procedure "(cs)ee_get_screen_size" () scheme-object))
   (define raw-mode (foreign-procedure "(cs)ee_raw" () void))
@@ -232,6 +234,17 @@
       (do ([i 0 (fx+ i 1)])
           ((fx= i n))
         (ee-write-char (string-ref s i)))))
+
+  (define (char-width c)
+    (if (char<=? #\space c #\~)   ; printable ASCII fast path
+        1
+        (max 0 (ee-char-width c))))
+
+  (defopt (string-width str start [end (string-length str)])
+    (let f ([i start] [acc 0])
+      (if (fx= i end)
+          acc
+          (f (fx+ i 1) (fx+ acc (char-width (string-ref str i)))))))
 
   (define (carriage-return)
     (set! cursor-col 0)

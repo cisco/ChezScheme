@@ -24,7 +24,7 @@
 static IBOOL s_ee_init_term(iptr in, iptr out);
 static ptr s_ee_read_char(IBOOL blockp);
 static int s_ee_write_char(wchar_t c);
-static int s_ee_char_width(wchar_t c);
+static INT s_ee_char_width(wchar_t c);
 static void s_ee_set_color(int color_id, IBOOL background);
 static void s_ee_flush(void);
 static ptr s_ee_get_screen_size(void);
@@ -658,7 +658,7 @@ static int s_ee_write_char(wchar_t c) {
   return post_info.dwCursorPosition.X - pre_info.dwCursorPosition.X;
 }
 
-static int s_ee_char_width(UNUSED wchar_t c)
+static INT s_ee_char_width(UNUSED wchar_t c)
 {
   /* There's no `wcwidth` on Windows. An editor can gather results
      from `s_ee_write_char`, though. */
@@ -1345,7 +1345,7 @@ static int s_ee_write_char(wchar_t wch) {
   return width;
 }
 
-static int s_ee_char_width(wchar_t wch)
+static INT s_ee_char_width(wchar_t wch)
 {
   int width;
 #ifndef NO_USELOCALE
