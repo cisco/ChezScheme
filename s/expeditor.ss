@@ -58,6 +58,37 @@
           
 (define $expeditor)
 
+(define ($ee-line-breaks prompt-width cols char-width str)
+ ; returns the indices at which a new screen line starts.
+ ; an index equal to (string-length str) means that the end of the input,
+ ; where the cursor can be, starts a new line.
+ ; a double-width char that doesn't fit leaves padding.
+ ; char-width is passed in so the mats don't depend on the terminal or
+ ; the locale.
+  (define len (string-length str))
+  (let f ([i 0] [pcol (fxremainder prompt-width cols)] [breaks '()])
+    (if (fx= i len)
+        (if (fx>= pcol cols)
+            (reverse (cons i breaks))
+            (reverse breaks))
+        (let ([w (char-width (string-ref str i))])
+          (if (and (not (fx= pcol 0)) (fx> (fx+ pcol w) cols))
+              (f (fx+ i 1) w (cons i breaks))
+              (f (fx+ i 1) (fx+ pcol w) breaks))))))
+
+(define ($ee-pos->index char-width str start end start-pcol pcol)
+ ; returns the index of str drawn at screen column pcol of one screen line.
+ ; the line holds the chars from start up to but not including end, and start is
+ ; drawn at screen column start-pcol.  if pcol is in the padding or past the
+ ; last char, the result is end, which is the first char of the next line or
+ ; (string-length str).  a zero-width char is never the result, so a char and
+ ; its mark stay together.
+  (let f ([i start] [cpcol start-pcol])
+    (cond
+      [(fx> cpcol pcol) (fxmax start (fx- i 1))]
+      [(fx= i end) end]
+      [else (f (fx+ i 1) (fx+ cpcol (char-width (string-ref str i))))])))
+
 (module expression-editor
             (
             ; parameters
