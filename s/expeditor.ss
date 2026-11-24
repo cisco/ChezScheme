@@ -144,12 +144,12 @@
 ; screen initialization and manipulation routines
 
 (module (init-screen raw-mode no-raw-mode
-         screen-resize! screen-rows screen-cols
+         screen-resize! screen-rows screen-cols screen-cur-col
          ee-winch? ee-char-ready? ee-peek-char ee-read-char
          ee-write-char ee-display-string ee-flush
          char-width string-width
          move-cursor-up move-cursor-right move-cursor-left move-cursor-down
-         scroll-reverse clear-eol clear-eos clear-screen
+         scroll-reverse clear-eol pad-eol clear-eos clear-screen
          carriage-return line-feed
          bell pause get-clipboard wait)
  ; screen state
@@ -196,6 +196,7 @@
 
   (define (screen-rows) rows)
   (define (screen-cols) cols)
+  (define (screen-cur-col) cursor-col)
 
   (define (init-screen)
     (and (init-term -1 -1)
@@ -246,13 +247,12 @@
           (set! the-unread-char c)
           c)))
 
- ; we assume that ee-write-char receives only characters that occupy one
- ; screen cell.  it should never be passed #\return, #\newline, or #\tab.
+ ; ee-write-char should never be passed #\return, #\newline, or #\tab.
  ; furthermore, ee-write-char should never be used to write past the end
  ; of a screen line.
   (define (ee-write-char c)
-    (set! cursor-col (fx+ cursor-col 1))
-    (if (fx= cursor-col cols)
+    (set! cursor-col (fx+ cursor-col (char-width c)))
+    (if (fx>= cursor-col cols)
         (begin
           (exit-am-mode)
           ($ee-write-char c)
@@ -265,6 +265,11 @@
       (do ([i 0 (fx+ i 1)])
           ((fx= i n))
         (ee-write-char (string-ref s i)))))
+
+  (define (pad-eol)
+    (do ()
+        ((fx>= cursor-col cols))
+      (ee-write-char #\space)))
 
   (define (char-width c)
     (if (char<=? #\space c #\~)   ; printable ASCII fast path
@@ -783,6 +788,18 @@
   (define (phantom-prompt ee)
     (make-string (prompt-width ee) #\space))
 
+ ; base char is a char with width more than 0
+  (define (previous-base-col str col)
+   ; returns the column of the last base char before col, or #f if there is none
+    (let f ([c col])
+      (if (fx= c 0)
+          #f
+          (let* ([c (fx- c 1)]
+                 [w (char-width (string-ref str c))])
+            (if (fx> w 0)
+                c
+                (f c))))))
+
   (module (display-rest/goto)
     (define (display-rest-of-line ee entry row col clear?)
      ; display as much of the rest of row as will fit on the screen
@@ -798,6 +815,8 @@
           (when clear? (clear-eol))
           (let ([str (car str-lst)])
             (ee-display-string (car str-lst))
+            (unless (null? (cdr str-lst))
+              (pad-eol))
             (let ([new-col (fx+ new-col (string-length str))])
               (if (fx= n 0)
                   new-col
@@ -824,31 +843,55 @@
      ; display rest of entry and go directly from there to (to-row, to-col)
      ; just-row? => only remainder of current logical row needed by displayed
      ; clear? => clear-eos or clear-eol needed
+     ; if the cursor is at the start of a screen line, or col now starts one,
+     ; the char before col may have to move to or from this screen line
+     ; (padding before a double-width char or a wrapped mark), so redraw from
+     ; the previous base char
+      (define row (entry-row entry))
+      (define cc (screen-cur-col))
+      (define col
+        (let* ([col (entry-col entry)]
+               [b (and (fx> col 0)
+                       (or (fx= cc 0)
+                           (memv col (lns->breaks (entry-lns entry) row)))
+                       (previous-base-col
+                         (lns->str (entry-lns entry) row) col))])
+          (if b
+              (begin
+                (move-cursor-left (fx- (if (fx= cc 0) (screen-cols) cc)
+                                       (col->screen-col ee entry row b)))
+                (entry-col-set! entry b)
+                b)
+              col)))
       (let-values ([(cur-row cur-col)
                     (if just-row?
                         (values
-                          (entry-row entry)
-                          (display-rest-of-line ee entry
-                            (entry-row entry) (entry-col entry) clear?))
+                          row
+                          (display-rest-of-line ee entry row col clear?))
                         (begin
                           (entry-bot-line-set! entry
                             (calc-bot-line-displayed entry
                               (entry-top-line entry)))
                           (when clear? (clear-eos))
                           (display-rest-of-entry ee entry)))])
-        (unless (and (fx= cur-row (entry-row entry))
-                     (fx= cur-col (entry-col entry)))
+        (unless (and (fx= cur-row row)
+                     (fx= cur-col col))
           (entry-row-set! entry cur-row)
          ; if the last character written was in the last column of a screen
-         ; line, move back one so that the cursor is pointing at that character
-         ; to avoid returning a column value that would wrongly indicate that
-         ; the cursor is at the start of the next screen line
-          (if (and (fx> cur-col 0)
-                   (fx= (col->screen-col ee entry cur-row cur-col) 0))
-              (begin
-                (move-cursor-left 1)
-                (entry-col-set! entry (fx- cur-col 1)))
-              (entry-col-set! entry cur-col)))
+         ; line, move back to the last character with positive width so that
+         ; the cursor is pointing at that character to avoid returning a column
+         ; value that would wrongly indicate that the cursor is at the start of
+         ; the next screen line
+          (let ([b (and (fx> cur-col 0)
+                        (fx= (col->screen-col ee entry cur-row cur-col) 0)
+                        (previous-base-col
+                          (lns->str (entry-lns entry) cur-row) cur-col))])
+            (if b
+                (begin
+                  (move-cursor-left (fx- (screen-cols)
+                                         (col->screen-col ee entry cur-row b)))
+                  (entry-col-set! entry b))
+                (entry-col-set! entry cur-col))))
         (goto ee entry (make-pos to-row to-col)))))
 
   (module (display-partial-entry)
@@ -863,11 +906,15 @@
                 (eestate-prompt ee)
                 (phantom-prompt ee))))
         (ee-display-string (car ls))
+        (unless (null? (cdr ls))
+          (pad-eol))
         (carriage-return)
         (do ([i start (fx+ i 1)] [ls (cdr ls) (cdr ls)])
             ((fx= i end))
           (line-feed)
           (ee-display-string (car ls))
+          (unless (null? (cdr ls))
+            (pad-eol))
           (carriage-return))))
 
     (define (display-partial-entry ee entry toprow topoff botrow botoff)
