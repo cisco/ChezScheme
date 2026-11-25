@@ -3105,6 +3105,27 @@
       (set-car! p 'yes)
       (unlock-object v)
       (equal? '(yes . 2) (vector-ref v (sub1 N)))))
+
+  ;; Make sure that locking and unlocking an object in the oldest
+  ;; generation leaves no garbage there. Try an object that was copied
+  ;; there and one that was locked while new, so that it never moved.
+  (parameterize ([collect-request-handler void])
+    (let ([g (collect-maximum-generation)])
+      (define (grows? x)
+        (let ([n (bytes-allocated g)])
+          (do ([i 0 (fx+ i 1)]) ((fx= i 10000))
+            (lock-object x)
+            (unlock-object x)
+            (when (fx= (fxmodulo i 1000) 0) (collect 0 0)))
+          (>= (- (bytes-allocated g) n) 1000)))
+      (let ([x (cons 1 2)] [y (cons 3 4)])
+        (lock-object y)
+        (collect g)
+        (unlock-object y)
+        (not (or (grows? x) (grows? y))))))
+  (let ([ls ($locked-objects)])
+    (unless (null? ls) (errorf #f "found locked objects ~s" ls))
+    #t)
   )
 
 (mat eval-order
