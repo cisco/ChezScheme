@@ -23,6 +23,7 @@ static IBOOL dirty_listedp(seginfo *x, IGEN from_g, IGEN to_g);
 static void check_dirty_space(ISPC s);
 static void check_dirty(void);
 static void check_locked_object(ptr p, IBOOL locked, IGEN g, IBOOL aftergc, IGEN mcg);
+static void check_empty_list(ptr ls, const char *what, IGEN g);
 
 static IBOOL checkheap_noisy;
 
@@ -65,6 +66,7 @@ void S_gc_init(void) {
     }
     S_G.gctimestamp[g] = 0;
     S_G.rtds_with_counts[g] = Snil;
+    S_G.gcbackreference[g] = Snil;
   }
 
   S_G.countof[static_generation][countof_oblist] += 1;
@@ -1050,8 +1052,22 @@ void S_check_heap(IBOOL aftergc, IGEN mcg) {
     }
   }
 
+  /* lists for generations above the maximum nonstatic generation must be
+     empty, since no collection rebuilds them */
+  for (g = S_G.max_nonstatic_generation + 1; g < static_generation; g += 1) {
+    check_empty_list(S_G.guardians[g], "guardian", g);
+    check_empty_list(S_G.locked_objects[g], "locked-object", g);
+    check_empty_list(S_G.unlocked_objects[g], "unlocked-object", g);
+    check_empty_list(S_G.rtds_with_counts[g], "rtds-with-counts", g);
+    check_empty_list(S_G.gcbackreference[g], "backreference", g);
+#ifndef WIN32
+    check_empty_list(S_child_processes[g], "child-process", g);
+#endif
+  }
+
   if (S_checkheap_errors) {
     printf("heap check failed%s\n", (aftergc ? " after gc" : ""));
+    fflush(stdout);
     abort();
   }
 }
@@ -1144,6 +1160,13 @@ static void check_dirty(void) {
   fflush(stdout);
 }
 
+static void check_empty_list(ptr ls, const char *what, IGEN g) {
+  if (ls != Snil) {
+    S_checkheap_errors += 1;
+    printf("!!! %s list for generation %d above the maximum nonstatic generation\n", what, g);
+  }
+}
+
 static void check_locked_object(ptr p, IBOOL locked, IGEN g, IBOOL aftergc, IGEN mcg)
 {
   const char *what = (locked ? "locked" : "unlocked");
@@ -1234,13 +1257,15 @@ ptr S_do_gc(IGEN max_cg, IGEN min_tg, IGEN max_tg, ptr count_roots) {
     S_G.locked_objects[new_g] = S_G.locked_objects[old_g]; S_G.locked_objects[old_g] = Snil;
     S_G.unlocked_objects[new_g] = S_G.unlocked_objects[old_g]; S_G.unlocked_objects[old_g] = Snil;
     S_G.buckets_of_generation[new_g] = S_G.buckets_of_generation[old_g]; S_G.buckets_of_generation[old_g] = NULL;
+   /* the collector keeps rtds_with_counts even when object counts are disabled */
+    S_G.rtds_with_counts[new_g] = S_G.rtds_with_counts[old_g]; S_G.rtds_with_counts[old_g] = Snil;
+    S_G.gcbackreference[new_g] = S_G.gcbackreference[old_g]; S_G.gcbackreference[old_g] = Snil;
     if (S_G.enable_object_counts) {
       INT i; ptr ls;
       for (i = 0; i < countof_types; i += 1) {
         S_G.countof[new_g][i] = S_G.countof[old_g][i]; S_G.countof[old_g][i] = 0;
         S_G.bytesof[new_g][i] = S_G.bytesof[old_g][i]; S_G.bytesof[old_g][i] = 0;
       }
-      S_G.rtds_with_counts[new_g] = S_G.rtds_with_counts[old_g]; S_G.rtds_with_counts[old_g] = Snil;
       for (ls = S_G.rtds_with_counts[new_g]; ls != Snil; ls = Scdr(ls)) {
         ptr counts = RECORDDESCCOUNTS(Scar(ls));
         RTDCOUNTSIT(counts, new_g) = RTDCOUNTSIT(counts, old_g); RTDCOUNTSIT(counts, old_g) = 0;
@@ -1251,7 +1276,7 @@ ptr S_do_gc(IGEN max_cg, IGEN min_tg, IGEN max_tg, ptr count_roots) {
       }
     }
 #ifndef WIN32
-    S_child_processes[new_g] = S_child_processes[old_g];
+    S_child_processes[new_g] = S_child_processes[old_g]; S_child_processes[old_g] = Snil;
 #endif
 
     /* change old_g dirty bytes in static generation to new_g; splice list of old_g
