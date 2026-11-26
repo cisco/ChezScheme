@@ -3779,6 +3779,12 @@
               [(immediate ,imm) t]
               [(literal ,info) (and (not (info-literal-indirect? info)) t)]
               [else (and (uvar? t) (not (eq? (uvar-type t) 'fp)) t)])))
+        (define fp-select-operand
+          (constant-case unboxed-fp-select-instruction
+            [(#t)
+             (lambda (t)
+               (and (uvar? t) (eq? (uvar-type t) 'fp) t))]
+            [else (lambda (t) #f)]))
         ; Creates a converter for `(if p a1 a2)`, where `p` is an L11
         ; Pred and `a1` and `a2` are L11 arms (Effects or Tails), that
         ; uses a select when `p` is a comparison with a select
@@ -3888,8 +3894,9 @@
               (lambda (e)
                 (nanopass-case (L11 Effect) e
                   [(set! ,x ,t)
-                   (let ([v (and (not (and (uvar? x) (eq? (uvar-type x) 'fp)))
-                                 (effect-select-operand t))])
+                   (let ([v (if (and (uvar? x) (eq? (uvar-type x) 'fp))
+                                (fp-select-operand t)
+                                (effect-select-operand t))])
                      (if v (values x v) (values #f #f)))]
                   [(set! (mref ,x1 ,x2 ,imm ,type) ,t)
                    (if (eq? type 'fp)
@@ -3899,7 +3906,18 @@
                   ; the select replacing the arm can drop
                   [(seq ,e0 (nop)) (arm-operand e0)]
                   [else (values #f #f)])))
-            build-effect-select
+            (lambda (dest sel t* v1 v2)
+              (if (and (uvar? dest) (eq? (uvar-type dest) 'fp))
+                  ; the arms are fp uvars from `fp-select-operand`
+                  (let ([sel (cond
+                               [(eq? sel %fpsel<) %fpselfp<]
+                               [(eq? sel %fpsel<=) %fpselfp<=]
+                               [(eq? sel %fpsel=) %fpselfp=]
+                               [else #f])])
+                    (and sel
+                         (with-output-language (L11 Effect)
+                           `(set! ,dest (inline ,null-info ,sel ,t* ... ,v1 ,v2)))))
+                  (build-effect-select dest sel t* v1 v2)))
             (lambda (p e1 e2) (with-output-language (L11 Effect) `(if ,p ,e1 ,e2)))
             (lambda (e0 e1) (with-output-language (L11 Effect) `(seq ,e0 ,e1)))))
         (define convert-tail-if
