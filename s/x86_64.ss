@@ -535,7 +535,7 @@
                 `(set! ,(make-live-info) ,urdi ,dest)
                 `(set! ,(make-live-info) ,urax ,fill)
                 `(set! ,(make-live-info) ,urcx ,count)
-                `(asm ,(make-info-kill* (reg-list %rdi %rcx)) ,(if (eq? op 'memfill64) (asm-memfill64) (asm-memfill8)) ,urdi ,urax ,urcx)))))))
+                `(asm ,(make-info-kill* (reg-list %rdi %rcx)) ,(asm-memfill op) ,urdi ,urax ,urcx)))))))
     [(op (dest ur) (count ur) (fill ur)) (go op dest count fill)])
 
   (define-instruction value (logand logor logxor)
@@ -1031,7 +1031,7 @@
                      asm-direct-jump asm-return-address asm-jump asm-conditional-jump
                      asm-lea1 asm-lea2 asm-select asm-select-bit
                      asm-indirect-call asm-condition-code
-                     asm-fl-cvt asm-store-single asm-load-single asm-fpt asm-fptrunc asm-div asm-popcount asm-memfill8 asm-memfill64
+                     asm-fl-cvt asm-store-single asm-load-single asm-fpt asm-fptrunc asm-div asm-popcount asm-memfill
                      asm-exchange asm-pause asm-debug asm-locked-incr asm-locked-decr asm-locked-cmpxchg
                      asm-fpsqrt asm-fpround asm-fpfma asm-fpop-2 asm-fpminmax asm-fpmove asm-fpmove128 asm-fpcast asm-fpsingle
                      asm-c-simple-call
@@ -1181,6 +1181,8 @@
   (define-op locked-cmpxchg (*) locked-cmpxchg-op)
 
   (define-op popcount (*) popcount-op)
+
+  (define-op rep-stos (b *) rep-stos-op) ; implicit %rdi, %rax, and %rcx
 
   (define-op cpuid     two-byte-op     #b1111 #b10100010)
 
@@ -1728,6 +1730,13 @@
             (byte-fields
               [3 op-code]
               [0 (fxlogand (ax-ea-reg-code reg) 7)]))))))
+
+  (define rep-stos-op
+    (lambda (op size code*)
+      (emit-code (op code*)
+        (build byte #xF3) ; rep prefix
+        (and (eq? size 'quad) (build byte #x48)) ; rex prefix w/rex.w bit set
+        (build byte (if (eq? size 'byte) #xAA #xAB)))))
 
   (define popcount-op
     (constant-case x86-64-level
@@ -2342,29 +2351,17 @@
                                   (emit asli `(imm ,shift) dest code*))])
                   code*))))))))
 
-  (define asm-memfill8
-    ; REP STOSB: F3 AA.  Operands are the precolored %rdi (dest
-    ; pointer), %rax (fill byte in %al), and %rcx (byte count; zero
-    ; is a no-op).  Byte encodings verified against GNU as:
-    ; rep stosb = f3 aa.
-    (lambda ()
-      (lambda (code* dest-reg fill-reg count-reg)
-        (safe-assert (and (eq? dest-reg %rdi) (eq? fill-reg %rax) (eq? count-reg %rcx)))
-        (emit-code (dest-reg fill-reg count-reg code*)
-          (build byte #xF3)
-          (build byte #xAA)))))
-
-  (define asm-memfill64
-    ; REP STOSQ: F3 48 AB.  Same operands as asm-memfill8, but %rax
-    ; holds a full pointer-sized fill word and %rcx counts words.
-    ; Byte encodings verified against GNU as: rep stosq = f3 48 ab.
-    (lambda ()
-      (lambda (code* dest-reg fill-reg count-reg)
-        (safe-assert (and (eq? dest-reg %rdi) (eq? fill-reg %rax) (eq? count-reg %rcx)))
-        (emit-code (dest-reg fill-reg count-reg code*)
-          (build byte #xF3)
-          (build byte #x48)
-          (build byte #xAB)))))
+  (define-who asm-memfill
+    ; REP STOSB (memfill8) fills %rcx bytes at [%rdi] with %al;
+    ; REP STOSQ (memfill64) fills %rcx words at [%rdi] with %rax.
+    ; A zero count is a no-op.
+    (lambda (op)
+      (lambda (code* dest-rdi fill-rax count-rcx)
+        (safe-assert (and (eq? dest-rdi %rdi) (eq? fill-rax %rax) (eq? count-rcx %rcx)))
+        (case op
+          [(memfill8) (emit rep-stosb code*)]
+          [(memfill64) (emit rep-stos code*)]
+          [else ($oops who "unsupported op ~s" op)]))))
 
   (define asm-div
     (lambda (code* dest-rax src-rax src-rdx src2)
