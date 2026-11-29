@@ -456,9 +456,10 @@
                    z x y u v)])
 
   (define-instruction value (fpselfp< fpselfp<= fpselfp=)
-    ; Packed bitwise operations need aligned 128-bit memory operands, so
-    ; unboxed spill slots are not suitable for the selected arms.
-    [(op (z fpur) (x fpur) (y fpur) (u fpur) (v fpur))
+    ; The compared values can be in memory, since CMPSD and MOVSD read
+    ; only 64 bits; the packed bitwise operations that combine the arms
+    ; need aligned 128-bit memory operands, so the arms must be registers
+    [(op (z fpur) (x fpmem fpur) (y fpmem fpur) (u fpur) (v fpur))
      `(set! ,(make-live-info) ,z
         (asm ,null-info
              ,(asm-fpsel-fp (case op
@@ -2196,6 +2197,11 @@
                   (emit sse.minsd src2 dest-reg code*)
                   (emit sse.maxsd src2 dest-reg code*)))
             (cond
+             [(equal? u v)
+              ; no need to compare
+              (if (equal? dest u)
+                  code*
+                  (emit-fpmove u dest code*))]
              [(and (eq? pred 'lt)
                    (or (and (equal? u x) (equal? v y))
                        (and (equal? u y) (equal? v x))))
@@ -2208,11 +2214,6 @@
                [else
                 (emit-fpmove u dest
                   (emit-min/max dest v code*))])]
-             [(equal? u v)
-              (emit-compare #f
-                (if (equal? dest u)
-                    code*
-                    (emit-fpmove u dest code*)))]
              [(equal? dest u)
               (emit-compare #f
                 (emit sse.andpd mask dest

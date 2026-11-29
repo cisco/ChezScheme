@@ -1948,6 +1948,38 @@
                      (fl- (if (fl= x y) b a) 0.0))))])
     (equal? (apply f (list 1.5 2.5 -0.0 4.5))
             (list -0.0 4.5 -0.0 4.5 4.5 -0.0 4.5 -0.0 4.5 -0.0)))
+  ; Select into an flvector element with independent arms.
+  (let ([v (make-flvector 6 0.0)]
+        [store (lambda (v i x y a b)
+                 (let ([x (fl- x 0.0)] [y (fl- y 0.0)]
+                       [a (fl- a 0.0)] [b (fl- b 0.0)])
+                   (flvector-set! v i (if (fl< x y) a b))))]
+        [store-le (lambda (v i x y a b)
+                    (let ([x (fl- x 0.0)] [y (fl- y 0.0)]
+                          [a (fl- a 0.0)] [b (fl- b 0.0)])
+                      (flvector-set! v i (if (fl<= x y) a b))))]
+        [store-same (lambda (v i x y a)
+                      (let ([x (fl- x 0.0)] [y (fl- y 0.0)] [a (fl- a 0.0)])
+                        (flvector-set! v i (if (fl= x y) a a))))])
+    (store v 0 1.5 2.5 -0.0 4.5)
+    (store v 1 2.5 1.5 1.5 -0.0)
+    (store v 2 +nan.0 1.0 1.5 4.5)
+    (store-le v 3 2.0 2.0 -0.0 4.5)
+    (store-le v 4 1.0 +nan.0 1.5 4.5)
+    (store-same v 5 1.0 +nan.0 -0.0)
+    (equal? v (flvector -0.0 -0.0 4.5 -0.0 4.5 -0.0)))
+  ; Many live values, so that compared values may be spilled.
+  (let ([f (lambda (x y a b)
+             (let* ([x (fl- x 0.0)] [y (fl- y 0.0)]
+                    [a (fl- a 0.0)] [b (fl- b 0.0)]
+                    [c (fl* a 2.0)] [d (fl* b 2.0)] [e (fl* a 3.0)] [g (fl* b 3.0)]
+                    [h (fl* a 4.0)] [i (fl* b 4.0)] [j (fl* a 5.0)] [k (fl* b 5.0)]
+                    [l (fl* a 6.0)] [m (fl* b 6.0)] [n (fl* a 7.0)] [o (fl* b 7.0)]
+                    [r (if (fl< x y) a b)])
+               (fl+ r (fl+ c (fl+ d (fl+ e (fl+ g (fl+ h (fl+ i (fl+ j (fl+ k (fl+ l (fl+ m (fl+ n o)))))))))))
+                    (if (fl< x y) x y))))])
+    (and (eqv? (f 1.0 2.0 1.0 2.0) 83.0)
+         (eqv? (f 2.0 1.0 1.0 2.0) 84.0)))
   ; An integer predicate with fp arms must retain the branch form.
   (let ([f (lambda (i j x y)
              (let ([x (fl- x 0.0)] [y (fl- y 0.0)])

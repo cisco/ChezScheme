@@ -3741,11 +3741,13 @@
       (definitions
         (define local*)
         (define make-tmp
-          (lambda (x)
-            (import (only np-languages make-tmp))
-            (let ([x (make-tmp x)])
-              (set! local* (cons x local*))
-              x)))
+          (case-lambda
+            [(x) (make-tmp x 'ptr)]
+            [(x type)
+             (import (only np-languages make-tmp))
+             (let ([x (make-tmp x type)])
+               (set! local* (cons x local*))
+               x)]))
         (define (fp-lvalue? lvalue)
           (nanopass-case (L10.5 Lvalue) lvalue
             [,x (and (uvar? x) (eq? (uvar-type x) 'fp))]
@@ -3779,12 +3781,20 @@
               [(immediate ,imm) t]
               [(literal ,info) (and (not (info-literal-indirect? info)) t)]
               [else (and (uvar? t) (not (eq? (uvar-type t) 'fp)) t)])))
+        ; Returns t if it can be a selected value for an fp destination:
+        ; an fp variable; otherwise #f
         (define fp-select-operand
-          (constant-case unboxed-fp-select-instruction
-            [(#t)
-             (lambda (t)
-               (and (uvar? t) (eq? (uvar-type t) 'fp) t))]
-            [else (lambda (t) #f)]))
+          (lambda (t)
+            (and (uvar? t) (eq? (uvar-type t) 'fp) t)))
+        ; Maps a select primitive to one that delivers an fp value, or
+        ; #f if there's no such variant
+        (define fpsel->fpselfp
+          (lambda (sel)
+            (cond
+              [(eq? sel %fpsel<) %fpselfp<]
+              [(eq? sel %fpsel<=) %fpselfp<=]
+              [(eq? sel %fpsel=) %fpselfp=]
+              [else #f])))
         ; Creates a converter for `(if p a1 a2)`, where `p` is an L11
         ; Pred and `a1` and `a2` are L11 arms (Effects or Tails), that
         ; uses a select when `p` is a comparison with a select
@@ -3870,24 +3880,37 @@
               [(mref ,x1 ,x2 ,imm ,type) (and (not (eq? type 'fp)) t)]
               [else (select-operand t)])))
         ; Builds a select into `dest`, which is either a uvar or an mref
-        ; key from `triv-mref-key`, preceded by any hoisted mref reads
+        ; key from `triv-mref-key`, preceded by any hoisted mref reads;
+        ; for an fp destination, `v1` and `v2` are from `fp-select-operand`
         (define build-effect-select
           (lambda (dest sel t* v1 v2)
             (let ([key (and (pair? dest) dest)])
+              (define (key->lvalue key)
+                (apply (lambda (x1 x2 imm type)
+                         (with-output-language (L11 Lvalue)
+                           `(mref ,x1 ,x2 ,imm ,type)))
+                       key))
+              (if (if key
+                      (eq? (cadddr key) 'fp)
+                      (and (uvar? dest) (eq? (uvar-type dest) 'fp)))
+                  (let ([sel (fpsel->fpselfp sel)])
+                    (and sel
+                         (with-output-language (L11 Effect)
+                           (if key
+                               (let ([s (make-tmp 's 'fp)])
+                                 `(seq
+                                    (set! ,s (inline ,null-info ,sel ,t* ... ,v1 ,v2))
+                                    (set! ,(key->lvalue key) ,s)))
+                               `(set! ,dest (inline ,null-info ,sel ,t* ... ,v1 ,v2))))))
               (let-values ([(h1 o1) (mref-select-operand key t* v1)]
                            [(h2 o2) (mref-select-operand key t* v2)])
                 (and o1
                      o2
-                     (let ([lvalue (if key
-                                       (apply (lambda (x1 x2 imm type)
-                                                (with-output-language (L11 Lvalue)
-                                                  `(mref ,x1 ,x2 ,imm ,type)))
-                                              key)
-                                       dest)])
+                     (let ([lvalue (if key (key->lvalue key) dest)])
                        (with-output-language (L11 Effect)
                          (let* ([body `(set! ,lvalue (inline ,null-info ,sel ,t* ... ,o1 ,o2))]
                                 [body (if h2 `(seq ,h2 ,body) body)])
-                           (if h1 `(seq ,h1 ,body) body)))))))))
+                           (if h1 `(seq ,h1 ,body) body))))))))))
         (define convert-effect-if
           (make-select-converter
             (rec arm-operand
@@ -3899,25 +3922,14 @@
                                 (effect-select-operand t))])
                      (if v (values x v) (values #f #f)))]
                   [(set! (mref ,x1 ,x2 ,imm ,type) ,t)
-                   (if (eq? type 'fp)
-                       (values #f #f)
-                       (values (list x1 x2 imm type) t))]
+                   (if (or (not (eq? type 'fp)) (fp-select-operand t))
+                       (values (list x1 x2 imm type) t)
+                       (values #f #f))]
                   ; a store in effect context ends with a `(nop)`, which
                   ; the select replacing the arm can drop
                   [(seq ,e0 (nop)) (arm-operand e0)]
                   [else (values #f #f)])))
-            (lambda (dest sel t* v1 v2)
-              (if (and (uvar? dest) (eq? (uvar-type dest) 'fp))
-                  ; the arms are fp uvars from `fp-select-operand`
-                  (let ([sel (cond
-                               [(eq? sel %fpsel<) %fpselfp<]
-                               [(eq? sel %fpsel<=) %fpselfp<=]
-                               [(eq? sel %fpsel=) %fpselfp=]
-                               [else #f])])
-                    (and sel
-                         (with-output-language (L11 Effect)
-                           `(set! ,dest (inline ,null-info ,sel ,t* ... ,v1 ,v2)))))
-                  (build-effect-select dest sel t* v1 v2)))
+            build-effect-select
             (lambda (p e1 e2) (with-output-language (L11 Effect) `(if ,p ,e1 ,e2)))
             (lambda (e0 e1) (with-output-language (L11 Effect) `(seq ,e0 ,e1)))))
         (define convert-tail-if
