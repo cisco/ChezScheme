@@ -3712,6 +3712,12 @@
                  "encountered raw symbol "
                  (format "~s" x)
                  " in output of macro"))
+              ((annotation? x)
+               (make-annotation
+                (rebuild-macro-output (annotation-expression x) m)
+                (annotation-source x)
+                (annotation-stripped x)
+                (annotation-flags x)))
               (else x))))
     (rebuild-macro-output
       (let ((out (p (source-wrap e (anti-mark w) ae))))
@@ -9063,7 +9069,7 @@
                        keep-accum))))]))))
 
 (define $make-foreign-procedure
-  (lambda (who conv* foreign-name ?foreign-addr type* result-type)
+  (lambda (who stx conv* foreign-name ?foreign-addr type* result-type)
     (let ([unsafe? (= (optimize-level) 3)]
           [disable-interrupts? (memq 'disable-interrupts conv*)])
       (define (check-strings-allowed)
@@ -9281,18 +9287,29 @@
                                (values (result-filter v) errno)))]
                         [else
                          (lambda (call) #`(result-filter #,call))])]))])
-            #`(let ([foreign-addr ?foreign-addr]
-                    #,@(if unsafe?
-                           #'()
-                           #'([err (lambda (who x)
-                                     ($oops (or who foreign-name)
-                                            "invalid foreign-procedure argument ~s"
-                                            x))])))
-                (let ([p ($foreign-procedure (conv ...) foreign-name foreign-addr (extra-arg ... arg ... ...) result)])
-                  (lambda (extra ... t ...)
-                    extra-check ... check ... ...
-                    #,@(if disable-interrupts? (list #'(disable-interrupts)) '())
-                    #,(wrap-result #`(p extra ... actual ... ...)))))))))))
+            ;; propagate top level syntax's annotations to the lambda so it receives
+            ;; file and line number information
+            (let* ([annot (syntax->annotation stx)]
+                   [expr
+                    #`(lambda (extra ... t ...)
+                      extra-check ... check ... ...
+                      #,@(if disable-interrupts? (list #'(disable-interrupts)) '())
+                      #,(wrap-result #`(p extra ... actual ... ...)))]
+                   [annotated-func
+                    (if annot
+                        (make-annotation
+                          expr (annotation-source annot)
+                          (syntax->datum expr))
+                        expr)])
+              #`(let ([foreign-addr ?foreign-addr]
+                      #,@(if unsafe?
+                             #'()
+                             #'([err (lambda (who x)
+                                       ($oops (or who foreign-name)
+                                              "invalid foreign-procedure argument ~s"
+                                              x))])))
+                  (let ([p ($foreign-procedure (conv ...) foreign-name foreign-addr (extra-arg ... arg ... ...) result)])
+                    #,annotated-func)))))))))
 
 (define-syntax foreign-procedure
   (lambda (x)
@@ -9304,7 +9321,7 @@
     (syntax-case x ()
       [(_ c ... ?name (arg ...) result)
        (lambda (r)
-         ($make-foreign-procedure 'foreign-procedure
+         ($make-foreign-procedure 'foreign-procedure x
            ($filter-conv 'foreign-procedure #'(c ...) (length #'(arg ...)))
            (let ([x (datum ?name)]) (and (string? x) x))
            #'($foreign-entry ?name)
