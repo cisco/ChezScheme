@@ -4567,7 +4567,7 @@
   io.mo:Expected error in mat make-codec-buffer: "transcoded-port: make-codec-buffer #<procedure bad1> did not return a mutable bytevector of length at least four".
   io.mo:Expected error in mat make-codec-buffer: "transcoded-port: make-codec-buffer #<procedure bad2> did not return a mutable bytevector of length at least four".
 ***************
-*** 7619,7634 ****
+*** 7619,7636 ****
   io.mo:Expected error in mat compression: "port-file-compressed!: cannot compress input/output port #<binary input/output port testfile.ss>".
   io.mo:Expected error in mat compression: "port-file-compressed!: #<output port string> is not a file port".
   io.mo:Expected error in mat compression: "port-file-compressed!: cannot compress input/output port #<binary input/output port testfile.ss>".
@@ -4579,12 +4579,14 @@
   io.mo:Expected error in mat bytevector-input-port: "set-port-position!: failed for position 5 on #<binary input port bytevector>: out of range".
   io.mo:Expected error in mat bytevector-input-port: "invalid buffer mode bar".
   io.mo:Expected error in mat bytevector-input-port: "invalid buffer mode (quote none)".
+  io.mo:Expected error in mat bytevector-input-port: "get-bytevector-n!: #vu8(0) is not a mutable bytevector".
+  io.mo:Expected error in mat bytevector-input-port: "get-bytevector-some!: #vu8(0) is not a mutable bytevector".
   io.mo:Expected error in mat bytevector-output-port: "open-bytevector-output-port: oops is not #f or a transcoder".
 ! io.mo:Expected error in mat bytevector-output-port: "incorrect argument count in call (open-bytevector-output-port #f (quote none))".
   io.mo:Expected error in mat custom-binary-ports: "unget-u8: cannot unget 255 on #<binary input port foo>".
   io.mo:Expected error in mat custom-binary-ports: "put-u8: #<binary input port foo> is not a binary output port".
   io.mo:Expected error in mat custom-binary-ports: "port-length: #<binary input port foo> does not support operation".
---- 7619,7634 ----
+--- 7619,7636 ----
   io.mo:Expected error in mat compression: "port-file-compressed!: cannot compress input/output port #<binary input/output port testfile.ss>".
   io.mo:Expected error in mat compression: "port-file-compressed!: #<output port string> is not a file port".
   io.mo:Expected error in mat compression: "port-file-compressed!: cannot compress input/output port #<binary input/output port testfile.ss>".
@@ -4596,6 +4598,8 @@
   io.mo:Expected error in mat bytevector-input-port: "set-port-position!: failed for position 5 on #<binary input port bytevector>: out of range".
   io.mo:Expected error in mat bytevector-input-port: "invalid buffer mode bar".
   io.mo:Expected error in mat bytevector-input-port: "invalid buffer mode (quote none)".
+  io.mo:Expected error in mat bytevector-input-port: "get-bytevector-n!: #vu8(0) is not a mutable bytevector".
+  io.mo:Expected error in mat bytevector-input-port: "get-bytevector-some!: #vu8(0) is not a mutable bytevector".
   io.mo:Expected error in mat bytevector-output-port: "open-bytevector-output-port: oops is not #f or a transcoder".
 ! io.mo:Expected error in mat bytevector-output-port: "incorrect number of arguments 2 to #<procedure open-bytevector-output-port>".
   io.mo:Expected error in mat custom-binary-ports: "unget-u8: cannot unget 255 on #<binary input port foo>".

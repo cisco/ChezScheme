@@ -2589,6 +2589,23 @@
   (eq? (buffer-mode? 'line) #t)
   (eq? (buffer-mode? 'block) #t)
   (eq? (buffer-mode? 'foo) #f)
+
+  (begin
+    (define binary-input (open-bytevector-input-port #vu8(42)))
+    (define byte-buffer (bytevector->immutable-bytevector (bytevector 0)))
+    #t)
+  ; A zero-count read does not require a mutable destination.
+  (eqv? (get-bytevector-n! binary-input byte-buffer 0 0) 0)
+  (eqv? (get-bytevector-some! binary-input byte-buffer 0 0) 0)
+  ; A rejected read leaves the buffer and input unchanged.
+  (error? ; not a mutable bytevector
+    (get-bytevector-n! binary-input byte-buffer 0 1))
+  (and (eqv? (bytevector-u8-ref byte-buffer 0) 0)
+       (eqv? (port-position binary-input) 0))
+  (error? ; not a mutable bytevector
+    (get-bytevector-some! binary-input byte-buffer 0 1))
+  (and (eqv? (bytevector-u8-ref byte-buffer 0) 0)
+       (eqv? (get-u8 binary-input) 42))
 )
 
 (mat bytevector-output-port
@@ -3467,6 +3484,23 @@
       (cp (open-string-input-port pretty-test-string) op)
       (cmp (in prettytest.ss #f (latin-1-codec)) (open-string-input-port (retrieve))))
     #t)
+
+  (begin
+    (define textual-input (open-string-input-port "x"))
+    (define text-buffer (string->immutable-string (string #\y)))
+    #t)
+  ; A zero-count read does not require a mutable destination.
+  (eqv? (get-string-n! textual-input text-buffer 0 0) 0)
+  (eqv? (get-string-some! textual-input text-buffer 0 0) 0)
+  ; A rejected read leaves the buffer and input unchanged.
+  (error? ; not a mutable string
+    (get-string-n! textual-input text-buffer 0 1))
+  (and (char=? (string-ref text-buffer 0) #\y)
+       (eqv? (port-position textual-input) 0))
+  (error? ; not a mutable string
+    (get-string-some! textual-input text-buffer 0 1))
+  (and (char=? (string-ref text-buffer 0) #\y)
+       (eqv? (get-char textual-input) #\x))
 )
 
 (mat current-ports

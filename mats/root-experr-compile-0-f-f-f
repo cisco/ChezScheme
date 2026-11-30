@@ -7627,6 +7627,8 @@ io.mo:Expected error in mat bytevector-input-port: "set-port-position!: -1 is no
 io.mo:Expected error in mat bytevector-input-port: "set-port-position!: failed for position 5 on #<binary input port bytevector>: out of range".
 io.mo:Expected error in mat bytevector-input-port: "invalid buffer mode bar".
 io.mo:Expected error in mat bytevector-input-port: "invalid buffer mode (quote none)".
+io.mo:Expected error in mat bytevector-input-port: "get-bytevector-n!: #vu8(0) is not a mutable bytevector".
+io.mo:Expected error in mat bytevector-input-port: "get-bytevector-some!: #vu8(0) is not a mutable bytevector".
 io.mo:Expected error in mat bytevector-output-port: "open-bytevector-output-port: oops is not #f or a transcoder".
 io.mo:Expected error in mat bytevector-output-port: "incorrect argument count in call (open-bytevector-output-port #f (quote none))".
 io.mo:Expected error in mat custom-binary-ports: "unget-u8: cannot unget 255 on #<binary input port foo>".
@@ -7687,6 +7689,8 @@ io.mo:Expected error in mat custom-textual-ports: "port-position: #<input/output
 io.mo:Expected error in mat custom-textual-ports: "set-port-position!: #<input/output port foo> does not support operation".
 io.mo:Expected error in mat custom-textual-ports: "port-position: #<input/output port foo> does not support operation".
 io.mo:Expected error in mat custom-textual-ports: "set-port-position!: #<input/output port foo> does not support operation".
+io.mo:Expected error in mat string-ports: "get-string-n!: "y" is not a mutable string".
+io.mo:Expected error in mat string-ports: "get-string-some!: "y" is not a mutable string".
 io.mo:Expected error in mat current-ports: "current-input-port: #<binary input port stdin> is not a textual input port".
 io.mo:Expected error in mat current-ports: "current-output-port: #<binary output port stdout> is not a textual output port".
 io.mo:Expected error in mat current-ports: "current-error-port: #<binary output port stdout> is not a textual output port".
