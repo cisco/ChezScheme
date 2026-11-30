@@ -3104,6 +3104,7 @@ The compiler now recognizes that \scheme{file-access-time},
 normally when called with a file port. Previously, when the compiler knew
 the argument was a port, it could incorrectly discard code that should run
 after the call.
+
 \subsection{Repair continuation marks on entry to a one-shot continuation (10.5.0)}
 
 A continuation mark set in the receiver of \scheme{call/1cc} stayed
@@ -3125,6 +3126,7 @@ handle is not necessarily an address, as on macOS 13 and later, so
 once the heap had grown to include the address that a handle
 resembled, the collector could crash. Handles are now kept as exact
 integers.
+
 \subsection{Repair compilation of empty bytevector conversions (10.5.0)}
 
 The compiler now recognizes that \scheme{bytevector->uint-list} and
@@ -3138,6 +3140,7 @@ Calling \scheme{bytevector-uncompress} on a bytevector with a large
 uncompressed size using the LZ4 \scheme{compress-format} could result in
 an exception "uncompressed size ... is smaller than expected size".  That
 bug has been fixed.
+
 \subsection{Repair collection of mutated records with non-pointer fields (10.5.0)}
 
 When a record whose type has both pointer and non-pointer fields was
@@ -3163,6 +3166,13 @@ exact integer argument between the largest fixnum and 4294967087
 used a different algorithm than for the same argument on 64-bit
 platforms, so a generator with a given state produced different
 results on different platforms. Results now agree.
+
+\subsection{Repair \scheme{=} with a large fixnum and an inexact complex number (10.5.0)}
+
+A \scheme{=} comparison no longer reports ``no exact representation''
+when comparing fixnum \scheme{(expt 2 53)} to an inexact complex
+number with a \scheme{+inf.0}, \scheme{-inf.0}, or \scheme{+nan.0}
+component.
 
 \subsection{LZ4 library updated (10.5.0)}
 

@@ -2310,7 +2310,13 @@
           (type-case y
              [(fixnum?) (fx= x y)]
              [(bignum? ratnum? $exactnum?) #f]
-             [(cflonum?) (if (fixnum-floatable-wlop? x) (cfl= (fixnum->flonum x) y) (exact-inexact-compare? = x y))]
+             [(flonum?) (if (fixnum-floatable-wlop? x)
+                            (fl= (fixnum->flonum x) y)
+                            (exact-inexact-compare? = x y))]
+             [($inexactnum?) (and (fl= ($inexactnum-imag-part y) 0.0)
+                                  (if (fixnum-floatable-wlop? x)
+                                      (fl= (fixnum->flonum x) ($inexactnum-real-part y))
+                                      (exact-inexact-compare? = x ($inexactnum-real-part y))))]
              [else (nonnumber-error who y)])]
          [(bignum?)
           (type-case y
@@ -2334,7 +2340,9 @@
           (and (= (real-part x) (real-part y)) (= (imag-part x) (imag-part y)))]
          [(flonum?)
           (type-case y
-             [(cflonum?) (cfl= x y)]
+             [(flonum?) (fl= x y)]
+             [($inexactnum?) (and (fl= 0.0 ($inexactnum-imag-part y))
+                                  (fl= x ($inexactnum-real-part y)))]
              [(fixnum?) (if (fixnum-floatable-wlop? y) (fl= x (fixnum->flonum y)) (exact-inexact-compare? = y x))]
              [(bignum? ratnum?) (exact-inexact-compare? = y x)]
              [($exactnum?) #f]
