@@ -3093,6 +3093,15 @@ in fasl files does not generally make sense.
 %-----------------------------------------------------------------------------
 \section{Bug Fixes}\label{section:bugfixes}
 
+\subsection{Reject reads into immutable buffers (10.5.0)}
+
+\scheme{get-string-n!}, \scheme{get-string-some!},
+\scheme{get-bytevector-n!}, and \scheme{get-bytevector-some!} now raise
+an exception before consuming input if the requested count is positive
+and the destination is immutable. Previously, these procedures could
+modify an immutable string or bytevector. A zero-count read still
+returns zero.
+
 \subsection{Preserve fixnum vectors during vfasl conversion (10.5.0)}
 
 \scheme{vfasl-convert-file} now writes the correct length for fixnum

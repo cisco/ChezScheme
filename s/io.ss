@@ -3867,6 +3867,8 @@ implementation notes:
           ($oops who "invalid count ~s" count))
         (unless (fx<= count (fx- (bytevector-length bv) start)) ; avoid overflow
           ($oops who "index ~s + count ~s is beyond the end of ~s" start count bv))
+        (when (and (fx> count 0) (immutable-bytevector? bv))
+          ($oops who "~s is not a mutable bytevector" bv))
         (get-bytevector-min-max who binary-input-port bv start count count)))
 
     (set-who! get-bytevector-some
@@ -3892,6 +3894,8 @@ implementation notes:
           ($oops who "invalid count ~s" count))
         (unless (fx<= count (fx- (bytevector-length bv) start)) ; avoid overflow
           ($oops who "index ~s + count ~s is beyond the end of ~s" start count bv))
+        (when (and (fx> count 0) (immutable-bytevector? bv))
+          ($oops who "~s is not a mutable bytevector" bv))
         (get-bytevector-min-max who binary-input-port bv start 0 count)))
 
     (set-who! get-bytevector-all
@@ -4033,6 +4037,8 @@ implementation notes:
           ($oops who "invalid count ~s" count))
         (unless (fx<= count (fx- (string-length st) start)) ; avoid overflow
           ($oops who "index ~s + count ~s is beyond the end of ~s" start count st))
+        (when (and (fx> count 0) (immutable-string? st))
+          ($oops who "~s is not a mutable string" st))
         (get-string-min-max who textual-input-port st start count count)))
 
     (set-who! get-string-some
@@ -4058,6 +4064,8 @@ implementation notes:
           ($oops who "invalid count ~s" count))
         (unless (fx<= count (fx- (string-length st) start)) ; avoid overflow
           ($oops who "index ~s + count ~s is beyond the end of ~s" start count st))
+        (when (and (fx> count 0) (immutable-string? st))
+          ($oops who "~s is not a mutable string" st))
         (get-string-min-max who textual-input-port st start 0 count)))
 
     (set-who! get-string-all
