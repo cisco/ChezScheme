@@ -4197,8 +4197,8 @@ x86\_64 has been fixed.
 
 On non-Windows x86\_64, \scheme{bytevector-fill!} (and
 \scheme{make-bytevector} with a fill, and utf-8 \scheme{string-fill!})
-with a length that is not a compile-time constant now compile to a single \scheme{rep
-stosb} instead of a store-and-branch loop per pointer-sized word.
+with a length that is not a compile-time constant now compile to a single
+\scheme{rep stosb} instead of a store-and-branch loop per pointer-sized word.
 Similarly, dynamic-size \scheme{fxvector-fill!} and the fill paths for
 \scheme{make-vector} and \scheme{make-fxvector} compile to
 \scheme{rep stosq}; zero initialization for \scheme{make-flvector}
