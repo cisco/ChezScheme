@@ -474,8 +474,14 @@
     '(lambda (x) (when (fixnum? x) (even? x)))
     '(lambda (x) (when (fixnum? x) (#3%fxeven? x))))
   (cptypes-equivalent-expansion?
-    '(lambda (x) (when (flonum? x) (even? x)))
+    '(lambda (x) (when (flonum? x) (#3%even? x)))
     '(lambda (x) (when (flonum? x) (#3%fleven? x))))
+  (cptypes-equivalent-expansion?
+    '(lambda (x) (when (flinteger? x) (even? x)))
+    '(lambda (x) (when (flinteger? x) (#3%fleven? x))))
+  (not (cptypes-equivalent-expansion?
+        '(lambda (x) (when (flonum? x) (#2%even? x)))
+        '(lambda (x) (when (flonum? x) (#3%fleven? x)))))
   (cptypes-equivalent-expansion?
     '(lambda (x) (when (real? x) (rational-valued? x)))
     '(lambda (x) (when (real? x) (#3%rational? x))))

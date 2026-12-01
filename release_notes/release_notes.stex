@@ -122,6 +122,12 @@ Online versions of both books can be found at
 %-----------------------------------------------------------------------------
 \section{Functionality Changes}\label{section:functionality}
 
+\subsection{Type recovery repairs (10.5.0)}
+
+The compiler avoids transforming an expression like \scheme{(even? x)},
+into \scheme{(fleven? x)} when \scheme{x} is a flonum, unless the compiler
+can prove it's an integer too.
+
 \subsection{Unicode 18.0.0 support (10.5.0)}
 
 The character sets, character classes, and word-breaking algorithms for character, string,
