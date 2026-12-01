@@ -88,7 +88,7 @@ EXPORT void free_at_boundary(void *p)
 {
   SYSTEM_INFO si;
   GetSystemInfo(&si);
-  VirtualFree((void *)(((intptr_t)p) & ~(si.dwPageSize-1)), 0, MEM_RELEASE);
+  VirtualFree((void *)((intptr_t)p & ~((intptr_t)si.dwPageSize - 1)), 0, MEM_RELEASE);
 }
 
 #else
