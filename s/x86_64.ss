@@ -514,6 +514,30 @@
     [(op (z mem) (x ur mem imm) (y ur mem)) (go z x y)]
     [(op (z ur) (x ur mem imm) (y ur mem)) (go z x y)])
 
+  (define-instruction effect (memfill8 memfill64)
+    ; REP STOSB (memfill8): fill rcx bytes at [rdi] with the low byte
+    ; of rax.  REP STOSQ (memfill64): fill rcx pointer-sized words at
+    ; [rdi] with rax.  Used by cpprim's build-fill fast paths for
+    ; 1-byte-element fills (bytevector-fill! and utf-8 string-fill!)
+    ; and pointer-sized-element fills (vector, fxvector, flvector).
+    ; Chez never sets DF, and the ABI keeps DF clear at call
+    ; boundaries, so the forward copy is safe.  Kill info on the asm
+    ; node keeps other live values out of %rdi and %rcx across the
+    ; instruction.
+    (definitions
+      (define go
+        (lambda (op dest count fill)
+          (let ([urdi (make-precolored-unspillable 'urdi %rdi)]
+                [urax (make-precolored-unspillable 'urax %rax)]
+                [urcx (make-precolored-unspillable 'urcx %rcx)])
+            (with-output-language (L15d Effect)
+              (seq
+                `(set! ,(make-live-info) ,urdi ,dest)
+                `(set! ,(make-live-info) ,urax ,fill)
+                `(set! ,(make-live-info) ,urcx ,count)
+                `(asm ,(make-info-kill* (reg-list %rdi %rcx)) ,(asm-memfill op) ,urdi ,urax ,urcx)))))))
+    [(op (dest ur) (count ur) (fill ur)) (go op dest count fill)])
+
   (define-instruction value (logand logor logxor)
     [(op (z mem) (x z) (y ur imm32))
      `(set! ,(make-live-info) ,z (asm ,info ,(asm-addop op) ,z ,y))]
@@ -1007,7 +1031,7 @@
                      asm-direct-jump asm-return-address asm-jump asm-conditional-jump
                      asm-lea1 asm-lea2 asm-select asm-select-bit
                      asm-indirect-call asm-condition-code
-                     asm-fl-cvt asm-store-single asm-load-single asm-fpt asm-fptrunc asm-div asm-popcount
+                     asm-fl-cvt asm-store-single asm-load-single asm-fpt asm-fptrunc asm-div asm-popcount asm-memfill
                      asm-exchange asm-pause asm-debug asm-locked-incr asm-locked-decr asm-locked-cmpxchg
                      asm-fpsqrt asm-fpround asm-fpfma asm-fpop-2 asm-fpminmax asm-fpmove asm-fpmove128 asm-fpcast asm-fpsingle
                      asm-c-simple-call
@@ -1157,6 +1181,8 @@
   (define-op locked-cmpxchg (*) locked-cmpxchg-op)
 
   (define-op popcount (*) popcount-op)
+
+  (define-op rep-stos (b *) rep-stos-op) ; implicit %rdi, %rax, and %rcx
 
   (define-op cpuid     two-byte-op     #b1111 #b10100010)
 
@@ -1704,6 +1730,13 @@
             (byte-fields
               [3 op-code]
               [0 (fxlogand (ax-ea-reg-code reg) 7)]))))))
+
+  (define rep-stos-op
+    (lambda (op size code*)
+      (emit-code (op code*)
+        (build byte #xF3) ; rep prefix
+        (and (eq? size 'quad) (build byte #x48)) ; rex prefix w/rex.w bit set
+        (build byte (if (eq? size 'byte) #xAA #xAB)))))
 
   (define popcount-op
     (constant-case x86-64-level
@@ -2317,6 +2350,18 @@
                                   code*
                                   (emit asli `(imm ,shift) dest code*))])
                   code*))))))))
+
+  (define-who asm-memfill
+    ; REP STOSB (memfill8) fills %rcx bytes at [%rdi] with %al;
+    ; REP STOSQ (memfill64) fills %rcx words at [%rdi] with %rax.
+    ; A zero count is a no-op.
+    (lambda (op)
+      (lambda (code* dest-rdi fill-rax count-rcx)
+        (safe-assert (and (eq? dest-rdi %rdi) (eq? fill-rax %rax) (eq? count-rcx %rcx)))
+        (case op
+          [(memfill8) (emit rep-stosb code*)]
+          [(memfill64) (emit rep-stos code*)]
+          [else ($oops who "unsupported op ~s" op)]))))
 
   (define asm-div
     (lambda (code* dest-rax src-rax src-rdx src2)
