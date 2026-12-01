@@ -3712,12 +3712,6 @@
                  "encountered raw symbol "
                  (format "~s" x)
                  " in output of macro"))
-              ((annotation? x)
-               (make-annotation
-                (rebuild-macro-output (annotation-expression x) m)
-                (annotation-source x)
-                (annotation-stripped x)
-                (annotation-flags x)))
               (else x))))
     (rebuild-macro-output
       (let ((out (p (source-wrap e (anti-mark w) ae))))
@@ -7281,6 +7275,18 @@
     (lambda (id datum)
       (d->s id datum who))))
 
+;; attaches the source of `src-stx` to syntax `x`, using the same
+;; representation as `source-wrap`; used, for example, to give the
+;; procedure produced by a `foreign-procedure` form a source location
+(set! $syntax-with-source-of
+  (lambda (x src-stx)
+    (let ([ae (syntax->annotation src-stx)])
+      (if ae
+          (make-syntax-object
+            (make-annotation x (annotation-source ae) (strip x empty-wrap) (annotation-flags ae))
+            empty-wrap)
+          x))))
+
 ;; for bootstrapping via "reboot.ss":
 (set! $datum->environment-syntax
   (lambda (sym env)
@@ -9287,20 +9293,15 @@
                                (values (result-filter v) errno)))]
                         [else
                          (lambda (call) #`(result-filter #,call))])]))])
-            ;; propagate top level syntax's annotations to the lambda so it receives
-            ;; file and line number information
-            (let* ([annot (syntax->annotation stx)]
-                   [expr
-                    #`(lambda (extra ... t ...)
-                      extra-check ... check ... ...
-                      #,@(if disable-interrupts? (list #'(disable-interrupts)) '())
-                      #,(wrap-result #`(p extra ... actual ... ...)))]
-                   [annotated-func
-                    (if annot
-                        (make-annotation
-                          expr (annotation-source annot)
-                          (syntax->datum expr))
-                        expr)])
+            ;; propagate the source of the `foreign-procedure` form to the lambda
+            ;; so that the procedure has file and line information
+            (let ([annotated-func
+                   ($syntax-with-source-of
+                     #`(lambda (extra ... t ...)
+                         extra-check ... check ... ...
+                         #,@(if disable-interrupts? (list #'(disable-interrupts)) '())
+                         #,(wrap-result #`(p extra ... actual ... ...)))
+                     stx)])
               #`(let ([foreign-addr ?foreign-addr]
                       #,@(if unsafe?
                              #'()

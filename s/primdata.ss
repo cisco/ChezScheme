@@ -2468,6 +2468,7 @@
   ($src-condition-src [flags single-valued])
   ($src-condition-start [flags single-valued])
   ($sremprop [flags single-valued])
+  ($syntax-with-source-of [flags single-valued])
   ($stencil-vector-fill-set! [sig [(sub-ptr uptr ptr) -> (void)]] [flags true])
   ($stencil-vector-do-update [sig [(stencil-vector uptr uptr ptr ...) -> (stencil-vector)]] [flags true])
   ($system-stencil-vector-do-update [sig [(sub-ptr uptr uptr ptr ...) -> (system-stencil-vector)]] [flags true])
