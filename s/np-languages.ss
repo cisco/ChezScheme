@@ -667,6 +667,8 @@
   (declare-primitive keep-live effect #f)
   (declare-primitive locked-decr! effect #f)
   (declare-primitive locked-incr! effect #f)
+  (declare-primitive memfill8 effect #f) ; x86_64 only (so we don't use it elsewhere)
+  (declare-primitive memfill64 effect #f) ; x86_64 only (so we don't use it elsewhere)
   (declare-primitive pause effect #f)
   (declare-primitive push effect #f)
   (declare-primitive pop-multiple effect #f) ; arm
@@ -770,6 +772,9 @@
   (declare-primitive fpsel< value #t)
   (declare-primitive fpsel<= value #t)
   (declare-primitive fpsel= value #t)
+  (declare-primitive fpselfp< value #t) ; fp result and arms
+  (declare-primitive fpselfp<= value #t)
+  (declare-primitive fpselfp= value #t)
   (declare-primitive fpround value #t) ; x86_64 and arm64 only (so we don't use it elsewhere)
   (declare-primitive fpfloor value #t) ; x86_64 and arm64 only (so we don't use it elsewhere)
   (declare-primitive fpceiling value #t) ; x86_64 and arm64 only (so we don't use it elsewhere)

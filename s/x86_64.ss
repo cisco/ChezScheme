@@ -455,6 +455,19 @@
                      [(fpsel=) '(ne p)])
                    z x y u v)])
 
+  (define-instruction value (fpselfp< fpselfp<= fpselfp=)
+    ; The compared values can be in memory, since CMPSD and MOVSD read
+    ; only 64 bits; the packed bitwise operations that combine the arms
+    ; need aligned 128-bit memory operands, so the arms must be registers
+    [(op (z fpur) (x fpmem fpur) (y fpmem fpur) (u fpur) (v fpur))
+     `(set! ,(make-live-info) ,z
+        (asm ,null-info
+             ,(asm-fpsel-fp (case op
+                              [(fpselfp<) 'lt]
+                              [(fpselfp<=) 'le]
+                              [(fpselfp=) 'eq]))
+             ,x ,y ,u ,v))])
+
   (define-instruction value (+/ovfl +/carry) ; must set condition codes, so can't use lea
     [(op (z mem) (x z) (y ur imm32))
      `(set! ,(make-live-info) ,z (asm ,info ,asm-add ,z ,y))]
@@ -513,6 +526,30 @@
                 `(set! ,(make-live-info) ,z ,urax)))))))
     [(op (z mem) (x ur mem imm) (y ur mem)) (go z x y)]
     [(op (z ur) (x ur mem imm) (y ur mem)) (go z x y)])
+
+  (define-instruction effect (memfill8 memfill64)
+    ; REP STOSB (memfill8): fill rcx bytes at [rdi] with the low byte
+    ; of rax.  REP STOSQ (memfill64): fill rcx pointer-sized words at
+    ; [rdi] with rax.  Used by cpprim's build-fill fast paths for
+    ; 1-byte-element fills (bytevector-fill! and utf-8 string-fill!)
+    ; and pointer-sized-element fills (vector, fxvector, flvector).
+    ; Chez never sets DF, and the ABI keeps DF clear at call
+    ; boundaries, so the forward copy is safe.  Kill info on the asm
+    ; node keeps other live values out of %rdi and %rcx across the
+    ; instruction.
+    (definitions
+      (define go
+        (lambda (op dest count fill)
+          (let ([urdi (make-precolored-unspillable 'urdi %rdi)]
+                [urax (make-precolored-unspillable 'urax %rax)]
+                [urcx (make-precolored-unspillable 'urcx %rcx)])
+            (with-output-language (L15d Effect)
+              (seq
+                `(set! ,(make-live-info) ,urdi ,dest)
+                `(set! ,(make-live-info) ,urax ,fill)
+                `(set! ,(make-live-info) ,urcx ,count)
+                `(asm ,(make-info-kill* (reg-list %rdi %rcx)) ,(asm-memfill op) ,urdi ,urax ,urcx)))))))
+    [(op (dest ur) (count ur) (fill ur)) (go op dest count fill)])
 
   (define-instruction value (logand logor logxor)
     [(op (z mem) (x z) (y ur imm32))
@@ -1007,9 +1044,9 @@
                      asm-direct-jump asm-return-address asm-jump asm-conditional-jump
                      asm-lea1 asm-lea2 asm-select asm-select-bit
                      asm-indirect-call asm-condition-code
-                     asm-fl-cvt asm-store-single asm-load-single asm-fpt asm-fptrunc asm-div asm-popcount
+                     asm-fl-cvt asm-store-single asm-load-single asm-fpt asm-fptrunc asm-div asm-popcount asm-memfill
                      asm-exchange asm-pause asm-debug asm-locked-incr asm-locked-decr asm-locked-cmpxchg
-                     asm-fpsqrt asm-fpround asm-fpfma asm-fpop-2 asm-fpminmax asm-fpmove asm-fpmove128 asm-fpcast asm-fpsingle
+                     asm-fpsqrt asm-fpround asm-fpfma asm-fpop-2 asm-fpminmax asm-fpsel-fp asm-fpmove asm-fpmove128 asm-fpcast asm-fpsingle
                      asm-c-simple-call
                      asm-save-flrv asm-restore-flrv asm-return asm-c-return asm-size
                      asm-enter asm-foreign-call asm-foreign-callable
@@ -1158,6 +1195,8 @@
 
   (define-op popcount (*) popcount-op)
 
+  (define-op rep-stos (b *) rep-stos-op) ; implicit %rdi, %rax, and %rcx
+
   (define-op cpuid     two-byte-op     #b1111 #b10100010)
 
   ; also do inc-reg dec-reg
@@ -1214,6 +1253,13 @@
   (define-op sse.orpd      sse-op1 #x66 #x56 0)
   (define-op sse.cmpunordpd sse-cmpunord-op #x66 #xC2 0)
   (define-op sse.cmpunordsd sse-cmpunord-op #xF2 #xC2 0)
+  (define-op sse.cmpesd      sse-cmpsd-op #xF2 #xC2 0 0)
+  (define-op sse.cmpltsd     sse-cmpsd-op #xF2 #xC2 0 1)
+  (define-op sse.cmplesd     sse-cmpsd-op #xF2 #xC2 0 2)
+  (define-op sse.cmpnesd     sse-cmpsd-op #xF2 #xC2 0 4)
+  (define-op sse.cmpnltsd    sse-cmpsd-op #xF2 #xC2 0 5)
+  (define-op sse.cmpnlesd    sse-cmpsd-op #xF2 #xC2 0 6)
+  (define-op sse.andnpd      sse-op1 #x66 #x55 0)
 
   (define sse-cmpunord-op
     ; CMPPD/CMPSD with the UNORD predicate, emitted with a trailing
@@ -1228,6 +1274,20 @@
         (ax-ea-sib source)
         (ax-ea-addr-disp source)
         (build byte 3))))
+
+  (define sse-cmpsd-op
+    ; CMPSD predicates: 0 = eq, 1 = lt, 2 = le, 4 = neq, 5 = nlt, 6 = nle;
+    ; the negated forms also succeed on unordered inputs
+    (lambda (op prefix-code op-code w pred source dest-reg code*)
+      (emit-code (op source dest-reg code*)
+        (build byte prefix-code)
+        (ax-ea-rex w source dest-reg #f)
+        (build byte #x0F)
+        (build byte op-code)
+        (ax-ea-modrm-reg source dest-reg)
+        (ax-ea-sib source)
+        (ax-ea-addr-disp source)
+        (build byte pred))))
 
   ; SSE4.1
   (define sse-roundsd-op
@@ -1705,6 +1765,13 @@
               [3 op-code]
               [0 (fxlogand (ax-ea-reg-code reg) 7)]))))))
 
+  (define rep-stos-op
+    (lambda (op size code*)
+      (emit-code (op code*)
+        (build byte #xF3) ; rep prefix
+        (and (eq? size 'quad) (build byte #x48)) ; rex prefix w/rex.w bit set
+        (build byte (if (eq? size 'byte) #xAA #xAB)))))
+
   (define popcount-op
     (constant-case x86-64-level
       [(2 3 4)
@@ -2136,6 +2203,73 @@
                 (emit-min/max dest-reg (cons 'reg %Cfparg2)
                   (emit sse.orpd (cons 'reg %Cfparg1) dest-reg code*)))))))))))
 
+  (define asm-fpsel-fp
+    ; Strict min/max patterns map directly to MINSD/MAXSD: ties and NaNs
+    ; select the second arm, matching the source conditional. Other forms
+    ; use a true or inverted mask, depending on which arm aliases the result.
+    (lambda (pred)
+      (lambda (code* dest x y u v)
+        (Trivit (dest x y u v)
+          (let ([mask (cons 'reg %Cfparg1)])
+            (define (emit-comparison inverted? dest-reg code*)
+              (case pred
+                [(lt) (if inverted?
+                          (emit sse.cmpnltsd y dest-reg code*)
+                          (emit sse.cmpltsd y dest-reg code*))]
+                [(le) (if inverted?
+                          (emit sse.cmpnlesd y dest-reg code*)
+                          (emit sse.cmplesd y dest-reg code*))]
+                [(eq) (if inverted?
+                          (emit sse.cmpnesd y dest-reg code*)
+                          (emit sse.cmpesd y dest-reg code*))]))
+            (define (emit-compare inverted? code*)
+              (emit-fpmove x mask
+                (emit-comparison inverted? mask code*)))
+            (define (emit-min/max dest-reg src2 code*)
+              (if (equal? u x)
+                  (emit sse.minsd src2 dest-reg code*)
+                  (emit sse.maxsd src2 dest-reg code*)))
+            (cond
+             [(equal? u v)
+              ; no need to compare
+              (if (equal? dest u)
+                  code*
+                  (emit-fpmove u dest code*))]
+             [(and (eq? pred 'lt)
+                   (or (and (equal? u x) (equal? v y))
+                       (and (equal? u y) (equal? v x))))
+              (cond
+               [(equal? dest u) (emit-min/max dest v code*)]
+               [(equal? dest v)
+                (emit-fpmove v mask
+                  (emit-fpmove u dest
+                    (emit-min/max dest mask code*)))]
+               [else
+                (emit-fpmove u dest
+                  (emit-min/max dest v code*))])]
+             [(equal? dest u)
+              (emit-compare #f
+                (emit sse.andpd mask dest
+                  (emit sse.andnpd v mask
+                    (emit sse.orpd mask dest code*))))]
+             [(equal? dest v)
+              (emit-compare #t
+                (emit sse.andpd mask dest
+                  (emit sse.andnpd u mask
+                    (emit sse.orpd mask dest code*))))]
+             [(equal? dest x)
+              (emit-comparison #f dest
+                (emit-fpmove u mask
+                  (emit sse.andpd dest mask
+                    (emit sse.andnpd v dest
+                      (emit sse.orpd mask dest code*)))))]
+             [else
+              (emit-compare #f
+                (emit-fpmove u dest
+                  (emit sse.andpd mask dest
+                    (emit sse.andnpd v mask
+                      (emit sse.orpd mask dest code*)))))]))))))
+
   (define asm-fpfma
     (lambda (code* dest a b c)
       (Trivit (dest a b c)
@@ -2317,6 +2451,18 @@
                                   code*
                                   (emit asli `(imm ,shift) dest code*))])
                   code*))))))))
+
+  (define-who asm-memfill
+    ; REP STOSB (memfill8) fills %rcx bytes at [%rdi] with %al;
+    ; REP STOSQ (memfill64) fills %rcx words at [%rdi] with %rax.
+    ; A zero count is a no-op.
+    (lambda (op)
+      (lambda (code* dest-rdi fill-rax count-rcx)
+        (safe-assert (and (eq? dest-rdi %rdi) (eq? fill-rax %rax) (eq? count-rcx %rcx)))
+        (case op
+          [(memfill8) (emit rep-stosb code*)]
+          [(memfill64) (emit rep-stos code*)]
+          [else ($oops who "unsupported op ~s" op)]))))
 
   (define asm-div
     (lambda (code* dest-rax src-rax src-rdx src2)

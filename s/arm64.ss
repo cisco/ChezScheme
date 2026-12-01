@@ -618,9 +618,9 @@
           [(isel>) 'gt]
           [(isel>=) 'ge]
           [(iselu<) 'cc]
-          [(fpsel<) 'cc]
-          [(fpsel<=) 'ls]
-          [(fpsel=) 'eq])))
+          [(fpsel< fpselfp<) 'cc]
+          [(fpsel<= fpselfp<=) 'ls]
+          [(fpsel= fpselfp=) 'eq])))
     ;; Builds `z := (if (compare x y) u v)`, where `compare` is 'int,
     ;; 'neg-int (when `y` is a negated immediate), or 'fp
     (define build-select
@@ -673,7 +673,12 @@
 
     (define-instruction value (fpsel< fpsel<= fpsel=)
       [(op (z ur) (x fpur) (y fpur) (u ur imm-constant) (v ur imm-constant))
-       (build-select op 'fp z x y u v)]))
+       (build-select op 'fp z x y u v)])
+
+    (define-instruction value (fpselfp< fpselfp<= fpselfp=)
+      [(op (z fpur) (x fpur) (y fpur) (u fpur) (v fpur))
+       `(set! ,(make-live-info) ,z
+              (asm ,null-info ,(asm-fpselect (select-condition op)) ,x ,y ,u ,v))]))
 
   (define-instruction pred (type-check?)
     [(op (x ur) (mask funkymask ur) (type unsigned12 ur))
@@ -805,7 +810,7 @@
                      asm-logtest asm-fp-relop asm-relop asm-push-multiple asm-push-fpmultiple asm-pop-fpmultiple
                      asm-indirect-jump asm-literal-jump
                      asm-direct-jump asm-return-address asm-jump asm-conditional-jump
-                     asm-indirect-call asm-condition-code asm-select asm-select-bit invert-condition
+                     asm-indirect-call asm-condition-code asm-select asm-fpselect asm-select-bit invert-condition
                      asm-fpmove-single asm-fl-cvt asm-fpt asm-fpmove asm-fpcastto asm-fpcastfrom
                      asm-fptrunc asm-fpsingle
                      asm-lock asm-lock+/- asm-cas asm-fence
@@ -1043,6 +1048,7 @@
   (define-op fmov.g->f  fmov-op  #b1 #b111 #b0)
 
   (define-op fcmp fcmp-op)
+  (define-op fcsel fcsel-op)
 
   (define-op rev    rev-op  #b11) ; selector is at bit 10 (opc)
   (define-op rev16  rev-op  #b01)
@@ -1527,6 +1533,19 @@
         [5  (ax-ea-reg-code src0)]
         [3  #b00] ; opc
         [0  #b000])))
+
+  (define fcsel-op
+    ;; dest := (cond ? src0 : src1) for double-precision registers
+    (lambda (op dest src0 src1 cond code*)
+      (emit-code (op dest src0 src1 cond code*)
+        [24 #b00011110]
+        [22 #b01] ; type
+        [21 #b1]
+        [16 (ax-ea-reg-code src1)]
+        [12 (ax-cond cond)]
+        [10 #b11]
+        [5  (ax-ea-reg-code src0)]
+        [0  (ax-ea-reg-code dest)])))
 
   (define rev-op
     (lambda (op opc dest src code*)
@@ -2193,6 +2212,14 @@
         (Trivit (dest x y u v)
           (asm-select-compare compare x y
             (emit csel dest u v cc code*))))))
+
+  (define asm-fpselect
+    ;; dest := (cc ? u : v) after comparing x and y, all fp registers
+    (lambda (cc)
+      (lambda (code* dest x y u v)
+        (Trivit (dest x y u v)
+          (emit fcmp x y
+            (emit fcsel dest u v cc code*))))))
 
   (define asm-select-bit
     ;; dest := base + (cc ? 1 : 0) << shift after comparing x and y

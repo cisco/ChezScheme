@@ -448,6 +448,10 @@
   (cptypes-equivalent-expansion?
     '(lambda (x y) (when (and (flonum? x) (flonum? y)) (= x y)))
     '(lambda (x y) (when (and (flonum? x) (flonum? y)) (#3%fl= x y))))
+  ; (+ (expt 2 54) 1) is a fixnum that can't be represented exactly as a flonum
+  (cptypes/first-equivalent-expansion?
+    `(lambda () (= ,(+ (expt 2 54) 1) ,(inexact (expt 2 54))))
+    '(lambda () #f))
   (cptypes-equivalent-expansion?
     '(lambda (x y) (when (and (fixnum? x) (fixnum? y)) (> x y)))
     '(lambda (x y) (when (and (fixnum? x) (fixnum? y)) (#3%fx> x y))))
