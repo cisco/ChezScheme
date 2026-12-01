@@ -3712,3 +3712,321 @@
                (error 'failed "~a oops ~s\n" i v)))
            (loop (sub1 i))]))))
   )
+
+(mat fxconstant-division
+  ;; Compile each literal divisor with a runtime numerator so constant folding
+  ;; cannot hide the arithmetic. The reference operations use variable divisors.
+  (begin
+    (define test-fxconstant-division
+      (lambda (prim ref)
+        (let ([inputs (append
+                        (list (most-negative-fixnum) (+ (most-negative-fixnum) 1)
+                              (most-positive-fixnum) (- (most-positive-fixnum) 1)
+                              -101 -100 -99 -20 -19 -10 -9 -1 0 1 9 10 19 20 99 100 101)
+                        (map (lambda (i) (- (random (most-positive-fixnum))
+                                            (quotient (most-positive-fixnum) 2)))
+                             (iota 100)))]
+              [divisors (append '(1 2 3 4 7 8 10 31 63 100 127 1023
+                                 -2 -3 -4 -7 -8 -10 -31 -63 -100 -127 -1023)
+                               (list (most-negative-fixnum) (most-positive-fixnum)
+                                     (+ (most-negative-fixnum) 1)))])
+          (andmap
+            (lambda (d)
+              (let ([f (eval `(lambda (x) (if (fixnum? x) (,prim x ,d) #f)))])
+                (andmap (lambda (n) (= (f n) (ref n d)))
+                        (append inputs
+                          (filter fixnum?
+                            (list (- d 1) d (+ d 1) (- (* d 2) 1)
+                                  (* d 2) (+ (* d 2) 1)))))))
+            divisors))))
+    #t)
+
+  ;; Check literal fxquotient divisors at checked and unchecked levels.
+  (andmap
+    (lambda (level)
+      (parameterize ([optimize-level level] [enable-cp0 #t])
+        (test-fxconstant-division 'fxquotient quotient)))
+    '(2 3))
+
+  ;; Check that fx/ uses the same signed constant-division results.
+  (andmap
+    (lambda (level)
+      (parameterize ([optimize-level level] [enable-cp0 #t])
+        (test-fxconstant-division 'fx/ quotient)))
+    '(2 3))
+
+  ;; Check generic quotient specialization after the fixnum? guard.
+  (andmap
+    (lambda (level)
+      (parameterize ([optimize-level level] [enable-cp0 #t])
+        (test-fxconstant-division 'quotient quotient)))
+    '(2 3))
+
+  ;; Check signed fxremainder results for literal divisors of either sign.
+  (andmap
+    (lambda (level)
+      (parameterize ([optimize-level level] [enable-cp0 #t])
+        (test-fxconstant-division 'fxremainder remainder)))
+    '(2 3))
+
+  ;; Check generic remainder specialization after the fixnum? guard.
+  (andmap
+    (lambda (level)
+      (parameterize ([optimize-level level] [enable-cp0 #t])
+        (test-fxconstant-division 'remainder remainder)))
+    '(2 3))
+
+  ;; A variable divisor must retain the most-negative-fixnum / -1 overflow check.
+  (error?
+    (parameterize ([optimize-level 2] [enable-cp0 #t])
+      ((eval '(lambda (x d) (fxquotient x d))) (most-negative-fixnum) -1)))
+
+  ;; A variable zero divisor must still raise an error.
+  (error?
+    (parameterize ([optimize-level 2] [enable-cp0 #t])
+      ((eval '(lambda (x d) (fxquotient x d))) 12 0)))
+
+  ;; Variable-divisor fxquotient must reject a flonum numerator.
+  (error?
+    (parameterize ([optimize-level 2] [enable-cp0 #t])
+      ((eval '(lambda (x d) (fxquotient x d))) 1.0 10)))
+
+  ;; Variable-divisor fxquotient must reject a bignum numerator.
+  (error?
+    (parameterize ([optimize-level 2] [enable-cp0 #t])
+      ((eval '(lambda (x d) (fxquotient x d))) (+ (most-positive-fixnum) 1) 10)))
+
+  ;; A negative numerator must produce a quotient truncated toward zero.
+  (parameterize ([optimize-level 2] [enable-cp0 #t])
+    (= ((eval '(lambda (x d) (fxquotient x d))) -19 10) -1))
+
+  ;; A negative divisor must also produce a quotient truncated toward zero.
+  (parameterize ([optimize-level 2] [enable-cp0 #t])
+    (= ((eval '(lambda (x d) (fxquotient x d))) 19 -10) -1))
+
+  ;; Signed remainder must keep the sign of the numerator.
+  (parameterize ([optimize-level 2] [enable-cp0 #t])
+    (= ((eval '(lambda (x d) (fxremainder x d))) -19 10) -9))
+
+  ;; Variable-divisor remainder by -1 must not raise quotient overflow.
+  (parameterize ([optimize-level 2] [enable-cp0 #t])
+    (= ((eval '(lambda (x d) (fxremainder x d))) (most-negative-fixnum) -1) 0))
+
+  ;; A literal divisor must not bypass the fxquotient flonum check.
+  (error?
+    (parameterize ([optimize-level 2] [enable-cp0 #t])
+      ((eval '(lambda (x) (fxquotient x 10))) 1.0)))
+
+  ;; A literal divisor must not bypass the fxquotient bignum check.
+  (error?
+    (parameterize ([optimize-level 2] [enable-cp0 #t])
+      ((eval '(lambda (x) (fxquotient x 10))) (+ (most-positive-fixnum) 1))))
+
+  ;; A literal divisor must not bypass the fxquotient nonnumeric check.
+  (error?
+    (parameterize ([optimize-level 2] [enable-cp0 #t])
+      ((eval '(lambda (x) (fxquotient x 10))) 'not-a-number)))
+
+  ;; fx/ must retain its flonum check with a literal divisor.
+  (error?
+    (parameterize ([optimize-level 2] [enable-cp0 #t])
+      ((eval '(lambda (x) (fx/ x 10))) 1.0)))
+
+  ;; fx/ must retain its bignum check with a literal divisor.
+  (error?
+    (parameterize ([optimize-level 2] [enable-cp0 #t])
+      ((eval '(lambda (x) (fx/ x 10))) (+ (most-positive-fixnum) 1))))
+
+  ;; fx/ must retain its nonnumeric check with a literal divisor.
+  (error?
+    (parameterize ([optimize-level 2] [enable-cp0 #t])
+      ((eval '(lambda (x) (fx/ x 10))) 'not-a-number)))
+
+  ;; fxremainder must retain its flonum check with a literal divisor.
+  (error?
+    (parameterize ([optimize-level 2] [enable-cp0 #t])
+      ((eval '(lambda (x) (fxremainder x 10))) 1.0)))
+
+  ;; fxremainder must retain its bignum check with a literal divisor.
+  (error?
+    (parameterize ([optimize-level 2] [enable-cp0 #t])
+      ((eval '(lambda (x) (fxremainder x 10))) (+ (most-positive-fixnum) 1))))
+
+  ;; fxremainder must retain its nonnumeric check with a literal divisor.
+  (error?
+    (parameterize ([optimize-level 2] [enable-cp0 #t])
+      ((eval '(lambda (x) (fxremainder x 10))) 'not-a-number)))
+
+  ;; Literal remainder by -1 must return zero even when the quotient overflows.
+  (andmap
+    (lambda (level)
+      (parameterize ([optimize-level level] [enable-cp0 #t])
+        (= ((eval '(lambda (x) (if (fixnum? x) (fxremainder x -1) #f)))
+            (most-negative-fixnum))
+           0)))
+    '(2 3))
+
+  ;; Literal modulo by -1 must also return zero at the fixnum lower bound.
+  (andmap
+    (lambda (level)
+      (parameterize ([optimize-level level] [enable-cp0 #t])
+        (= ((eval '(lambda (x) (if (fixnum? x) (fxmodulo x -1) #f)))
+            (most-negative-fixnum))
+           0)))
+    '(2 3))
+
+  ;; Keep the numerator and twelve other arguments live across multiply-high.
+  (andmap
+    (lambda (level)
+      (parameterize ([optimize-level level] [enable-cp0 #t])
+        (andmap
+          (lambda (divisor)
+            (let ([f (eval `(lambda (x a b c d e f g h i j k l)
+                             (if (fixnum? x)
+                                 (let-values ([(q r) (values (fxquotient x ,divisor)
+                                                            (fxremainder x ,divisor))])
+                                   (list q r x a b c d e f g h i j k l))
+                                 #f)))])
+              (andmap
+                (lambda (x)
+                  (equal? (apply f x (iota 12))
+                          (append (list (quotient x divisor) (remainder x divisor) x)
+                                  (iota 12))))
+                (list (most-negative-fixnum) (most-positive-fixnum) -101 101))))
+          '(3 -3 7 -7 10 -10 100 -100))))
+    '(2 3))
+
+  ;; Check a shared quotient/remainder pair with quotient returned first.
+  (andmap
+    (lambda (level)
+      (parameterize ([optimize-level level] [enable-cp0 #t])
+        (andmap
+          (lambda (d)
+            (let ([f (eval `(lambda (x)
+                             (if (fixnum? x)
+                                 (values (fxquotient x ,d) (fxremainder x ,d))
+                                 (values #f #f))))])
+              (andmap
+                (lambda (n)
+                  (equal? (call-with-values (lambda () (f n)) list)
+                          (list (quotient n d) (remainder n d))))
+                (list (most-negative-fixnum) (most-positive-fixnum)
+                      -101 -19 -1 0 1 19 101))))
+          (list 3 7 10 -3 -7 -10 (most-negative-fixnum) (most-positive-fixnum)))))
+    '(2 3))
+
+  ;; Check the same pair with remainder returned first.
+  (andmap
+    (lambda (level)
+      (parameterize ([optimize-level level] [enable-cp0 #t])
+        (andmap
+          (lambda (d)
+            (let ([f (eval `(lambda (x)
+                             (if (fixnum? x)
+                                 (values (fxremainder x ,d) (fxquotient x ,d))
+                                 (values #f #f))))])
+              (andmap
+                (lambda (n)
+                  (equal? (call-with-values (lambda () (f n)) list)
+                          (list (remainder n d) (quotient n d))))
+                (list (most-negative-fixnum) (most-positive-fixnum)
+                      -101 -19 -1 0 1 19 101))))
+          (list 3 7 10 -3 -7 -10 (most-negative-fixnum) (most-positive-fixnum)))))
+    '(2 3))
+
+  ;; Effectful numerators must each run; sharing must not remove an increment.
+  (andmap
+    (lambda (level)
+      (parameterize ([optimize-level level] [enable-cp0 #t])
+        (eval
+          '(equal?
+            (let ([n 0])
+              (let-values ([(q r)
+                            (values (fxquotient (begin (set! n (+ n 1)) -19) 10)
+                                    (fxremainder (begin (set! n (+ n 1)) -19) 10))])
+                (list q r n)))
+            '(-1 -9 2)))))
+    '(2 3))
+
+  ;; A remainder after mutation must use the new numerator, not the old quotient.
+  (andmap
+    (lambda (level)
+      (parameterize ([optimize-level level] [enable-cp0 #t])
+        (eval
+          '(equal?
+            ((lambda (x)
+               (let ([q (fxquotient x 10)])
+                 (set! x 99)
+                 (list q (fxremainder x 10))))
+             19)
+            '(1 9)))))
+    '(2 3))
+
+  ;; Pair sharing must not hide checked quotient overflow for divisor -1.
+  (error?
+    (parameterize ([optimize-level 2] [enable-cp0 #t])
+      ((eval '(lambda (x) (values (fxquotient x -1) (fxremainder x -1))))
+       (most-negative-fixnum))))
+
+  ;; Power-of-two modulo masking must work for negative numerators too.
+  (andmap
+    (lambda (level)
+      (parameterize ([optimize-level level] [enable-cp0 #t])
+        (let ([f (eval '(lambda (x) (if (fixnum? x) (fxmodulo x 8) #f)))])
+          (andmap (lambda (n) (= (f n) (modulo n 8)))
+                  (list (most-negative-fixnum) (most-positive-fixnum)
+                        -101 -19 -1 0 1 19 101)))))
+    '(2 3))
+
+  ;; Signed remainder must not be replaced by the modulo mask.
+  (andmap
+    (lambda (level)
+      (parameterize ([optimize-level level] [enable-cp0 #t])
+        (let ([f (eval '(lambda (x) (if (fixnum? x) (fxremainder x 8) #f)))])
+          (andmap (lambda (n) (= (f n) (remainder n 8)))
+                  (list (most-negative-fixnum) (most-positive-fixnum)
+                        -101 -19 -1 0 1 19 101)))))
+    '(2 3))
+
+  ;; Check nested quotient folding for both signs and out-of-range products.
+  (andmap
+    (lambda (level)
+      (parameterize ([optimize-level level] [enable-cp0 #t])
+        (andmap
+          (lambda (ds)
+            (let ([d1 (car ds)] [d2 (cadr ds)])
+              (let ([f (eval `(lambda (x)
+                               (if (fixnum? x)
+                                   (fxquotient (fxquotient x ,d1) ,d2)
+                                   #f)))])
+                (andmap (lambda (n) (= (f n) (quotient (quotient n d1) d2)))
+                        (list (most-negative-fixnum) (most-positive-fixnum)
+                              -101 -19 -1 0 1 19 101)))))
+          (list '(3 5) '(-3 5) '(3 -5) '(-3 -5) '(3 -1)
+                (list (most-positive-fixnum) 2)
+                (list (most-negative-fixnum) 2)))))
+    '(2 3))
+
+  ;; Nested folding must evaluate an effectful numerator exactly once.
+  (andmap
+    (lambda (level)
+      (parameterize ([optimize-level level] [enable-cp0 #t])
+        (eval
+          '(equal?
+            (let ([n 0])
+              (let ([q (fxquotient (fxquotient (begin (set! n (+ n 1)) 91) 3) 5)])
+                (list q n)))
+            '(6 1)))))
+    '(2 3))
+
+  ;; Nested folding must retain the inner zero-divisor error.
+  (error?
+    (parameterize ([optimize-level 2] [enable-cp0 #t])
+      ((eval '(lambda (x) (fxquotient (fxquotient x 0) 3)))
+       (most-negative-fixnum))))
+
+  ;; Nested folding must retain inner overflow even when the final result fits.
+  (error?
+    (parameterize ([optimize-level 2] [enable-cp0 #t])
+      ((eval '(lambda (x) (fxquotient (fxquotient x -1) 3)))
+       (most-negative-fixnum)))))

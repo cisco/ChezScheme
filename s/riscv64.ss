@@ -214,6 +214,10 @@
     [(op (z ur) (x ur) (y ur))
      `(set! ,(make-live-info) ,z (asm ,info ,asm-mul ,x ,y))])
 
+  (define-instruction value (*/high)
+    [(op (z ur) (x ur) (y ur))
+     `(set! ,(make-live-info) ,z (asm ,info ,asm-mulh ,x ,y))])
+
   (define-instruction value (*/ovfl)
     [(op (z ur) (x ur) (y ur))
      `(set! ,(make-live-info) ,z (asm ,info ,asm-mul/ovfl ,x ,y))])
@@ -624,7 +628,7 @@
 
 ;;; SSECTION 3: assembler
 (module asm-module (asm-add asm-add/carry asm-add/ovfl asm-sub asm-sub/ovfl asm-sub/eq
-                    asm-mul asm-mul/ovfl asm-div asm-logand asm-logor asm-logxor asm-lognot
+                    asm-mul asm-mulh asm-mul/ovfl asm-div asm-logand asm-logor asm-logxor asm-lognot
                     asm-read-performance-monitoring-counter asm-read-time-stamp-counter asm-inc-cc-counter
                     asm-enter asm-sll asm-srl asm-sra asm-fpsqrt asm-fptrunc asm-fpt
                     asm-cas asm-relop asm-fp-relop asm-fpop-2 asm-fpfma asm-save-flrv asm-restore-flrv
@@ -1039,6 +1043,11 @@
     (lambda (code* dest src0 src1)
       (Trivit (dest src0 src1)
               (emit mul dest src0 src1 code*))))
+
+  (define asm-mulh
+    (lambda (code* dest src0 src1)
+      (Trivit (dest src0 src1)
+              (emit mulh dest src0 src1 code*))))
 
   ;; overflow if hi64(src0*src1) != (lo64(src0*src1) >> 63)
   (define asm-mul/ovfl
