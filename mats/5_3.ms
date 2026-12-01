@@ -1117,6 +1117,17 @@
     (test-transitive = 9007199254740992 9007199254740993.0 9007199254740993)
     (test-transitive = 9007199254740992000 9007199254740993000.0 9007199254740993000)
     (test-transitive-permutations =)
+    ;; fixnum (on 64-bit platforms) not exactly floatable vs. inexact complex
+    (not (= (expt 2 54) +inf.0+1.0i))
+    (not (= (expt 2 54) 1.0+inf.0i))
+    (not (= (expt 2 54) +nan.0+1.0i))
+    (not (= (expt 2 54) 1.0+nan.0i))
+    (not (= 0 (expt 2 54) +inf.0+1.0i))
+    (not (= +inf.0+1.0i (expt 2 54)))
+    (not (= (expt 2 54) (make-rectangular (inexact (expt 2 54)) 1.0)))
+    (= (expt 2 54) (make-rectangular (inexact (expt 2 54)) 0.0))
+    (not (= (+ (expt 2 54) 1) (make-rectangular (inexact (expt 2 54)) 0.0)))
+    (not (= (expt 2 54) (make-rectangular +inf.0 0.0)))
  )
 
 (mat <
