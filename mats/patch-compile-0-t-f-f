@@ -5803,10 +5803,10 @@
   fx.mo:Expected error in mat fxreverse-bit-field: "fxreverse-bit-field: invalid start index 0.0".
   fx.mo:Expected error in mat fxreverse-bit-field: "fxreverse-bit-field: invalid end index 2.0".
 ***************
-*** 10042,10059 ****
-  fx.mo:Expected error in mat fxreverse-bit-field: "fxreverse-bit-field: invalid end index <int>".
-  fx.mo:Expected error in mat fxreverse-bit-field: "fxreverse-bit-field: invalid end index <-int>".
-  fx.mo:Expected error in mat fxreverse-bit-field: "fxreverse-bit-field: start index 7 is greater than end index 5".
+*** 10064,10081 ****
+  fx.mo:Expected error in mat fxconstant-division: "fxquotient: fixnum overflow computing (fxquotient <-int> -1)".
+  fx.mo:Expected error in mat fxconstant-division: "fxquotient: attempt to divide by zero".
+  fx.mo:Expected error in mat fxconstant-division: "fxquotient: fixnum overflow computing (fxquotient <-int> -1)".
 ! fl.mo:Expected error in mat flonum->fixnum: "incorrect argument count in call (flonum->fixnum)".
 ! fl.mo:Expected error in mat flonum->fixnum: "incorrect argument count in call (flonum->fixnum 3.3 4.4)".
   fl.mo:Expected error in mat flonum->fixnum: "flonum->fixnum: 3 is not a flonum".
@@ -5822,10 +5822,10 @@
   fl.mo:Expected error in mat fl=: "fl=: (a) is not a flonum".
   fl.mo:Expected error in mat fl=: "fl=: a is not a flonum".
   fl.mo:Expected error in mat fl=: "fl=: a is not a flonum".
---- 10042,10059 ----
-  fx.mo:Expected error in mat fxreverse-bit-field: "fxreverse-bit-field: invalid end index <int>".
-  fx.mo:Expected error in mat fxreverse-bit-field: "fxreverse-bit-field: invalid end index <-int>".
-  fx.mo:Expected error in mat fxreverse-bit-field: "fxreverse-bit-field: start index 7 is greater than end index 5".
+--- 10064,10081 ----
+  fx.mo:Expected error in mat fxconstant-division: "fxquotient: fixnum overflow computing (fxquotient <-int> -1)".
+  fx.mo:Expected error in mat fxconstant-division: "fxquotient: attempt to divide by zero".
+  fx.mo:Expected error in mat fxconstant-division: "fxquotient: fixnum overflow computing (fxquotient <-int> -1)".
 ! fl.mo:Expected error in mat flonum->fixnum: "incorrect number of arguments 0 to #<procedure flonum->fixnum>".
 ! fl.mo:Expected error in mat flonum->fixnum: "incorrect number of arguments 2 to #<procedure flonum->fixnum>".
   fl.mo:Expected error in mat flonum->fixnum: "flonum->fixnum: 3 is not a flonum".
