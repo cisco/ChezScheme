@@ -1652,7 +1652,7 @@ ftype operators:
                                            #`(#3%$fptr-object-fptr-ref #,fptr-expr #,offset '#,ftd)
                                            #`(#3%$fptr-fptr-ref #,fptr-expr #,offset '#,ftd))]
                                       [(ftd-function? ftd) 
-                                       ($make-foreign-procedure 'make-ftype-pointer
+                                       ($make-foreign-procedure 'make-ftype-pointer #f
                                          (ftd-function-conv* ftd)
                                          #f
                                          #`($fptr-offset-addr #,fptr-expr offset)
