@@ -5163,6 +5163,8 @@
         (lambda (min?)
           (lambda (e1 e2)
             (constant-case architecture
+              [(loongarch64)
+               (build-fp-op-2 (if min? %fpmin %fpmax) e1 e2)]
               [(x86_64)
                ;; branchless NaN-propagating min/max via %fpmin/%fpmax
                ;; (see asm-fpminmax in x86_64.ss); minsd/maxsd tie to the
@@ -5239,7 +5241,7 @@
         (define-inline 3 flround
           [(e)
            (constant-case fpround-instruction
-             [(#t) (build-fp-op-1 %fpround e)]
+             [(#t round-only) (build-fp-op-1 %fpround e)]
              [else (build-fl-call (lookup-c-entry flround) e)])])
         (define-inline 3 flfloor
           [(e)

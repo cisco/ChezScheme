@@ -3789,12 +3789,15 @@
         ; Maps a select primitive to one that delivers an fp value, or
         ; #f if there's no such variant
         (define fpsel->fpselfp
-          (lambda (sel)
-            (cond
-              [(eq? sel %fpsel<) %fpselfp<]
-              [(eq? sel %fpsel<=) %fpselfp<=]
-              [(eq? sel %fpsel=) %fpselfp=]
-              [else #f])))
+          (constant-case architecture
+            [(riscv64) (lambda (sel) #f)]
+            [else
+             (lambda (sel)
+               (cond
+                 [(eq? sel %fpsel<) %fpselfp<]
+                 [(eq? sel %fpsel<=) %fpselfp<=]
+                 [(eq? sel %fpsel=) %fpselfp=]
+                 [else #f]))]))
         ; Creates a converter for `(if p a1 a2)`, where `p` is an L11
         ; Pred and `a1` and `a2` are L11 arms (Effects or Tails), that
         ; uses a select when `p` is a comparison with a select

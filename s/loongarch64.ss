@@ -166,6 +166,7 @@
           [(and (memq 'fpmem aty*) (fpmem? a)) (fpmem->fpmem a k)]
           [(and (memq 'imm12 aty*) (imm-signed12? a)) (k (imm->imm a))]
           [(and (memq 'shamt aty*) (imm-shamt? a)) (k (imm->imm a))]
+          [(and (memq 'zero aty*) (imm0? a)) (k %real-zero)]
           [(memq 'ur aty*)
            (cond
             [(ur? a) (k a)]
@@ -411,6 +412,26 @@
     [(op (x fpur) (y fpur) (z fpur))
      `(set! ,(make-live-info) ,x (asm ,info ,(asm-fpop-2 op) ,y ,z))])
 
+  (define-instruction value (fpmin fpmax)
+    [(op (z fpur) (x fpur) (y fpur))
+     `(set! ,(make-live-info) ,z (asm ,null-info ,(asm-fpminmax op) ,x ,y))])
+
+  (define-instruction value (fpround)
+    [(op (z fpur) (x fpur))
+     `(set! ,(make-live-info) ,z (asm ,null-info ,asm-fpround ,x))])
+
+  (define-instruction value (isel< isel<= isel= isel> isel>= iselu<)
+    [(op (z ur) (x zero ur) (y zero ur) (u zero ur) (v zero ur))
+     `(set! ,(make-live-info) ,z (asm ,null-info ,(asm-select op) ,x ,y ,u ,v))])
+
+  (define-instruction value (fpsel< fpsel<= fpsel=)
+    [(op (z ur) (x fpur) (y fpur) (u zero ur) (v zero ur))
+     `(set! ,(make-live-info) ,z (asm ,null-info ,(asm-select op) ,x ,y ,u ,v))])
+
+  (define-instruction value (fpselfp< fpselfp<= fpselfp=)
+    [(op (z fpur) (x fpur) (y fpur) (u fpur) (v fpur))
+     `(set! ,(make-live-info) ,z (asm ,null-info ,(asm-fpselect op) ,x ,y ,u ,v))])
+
   ;; pred all return multiple values
   (define-instruction pred (fp= fp< fp<=)
     [(op (x fpur) (y fpur))
@@ -627,6 +648,8 @@
                     asm-enter asm-sll asm-srl asm-sra asm-fpsqrt asm-fptrunc asm-fpt asm-fpcastto asm-fpcastfrom
                     asm-single->double asm-double->single
                     asm-cas asm-relop asm-fp-relop asm-fpop-2 asm-fpfma asm-save-flrv asm-restore-flrv
+                    asm-select asm-fpselect
+                    asm-fpminmax asm-fpround
                     asm-direct-jump asm-indirect-jump asm-literal-jump asm-condition-code
                     asm-jump asm-conditional-jump asm-library-jump
                     asm-get-tc asm-activate-thread asm-deactivate-thread asm-unactivate-thread
@@ -666,6 +689,10 @@
   (define-op ffint.l.d   two-R-op #b100011011001010)
   (define-op ffint.d.l   two-R-op #b100011101001010)
   (define-op ftintrz.l.d two-R-op #b100011010101010) ; round toward zero
+  (define-op frint.d     two-R-op #x4792)
+  (define-op fmov.d      two-R-op #x4526)
+  ;; MOVCF2GR and FSEL use %real-zero to encode FCC0.
+  (define-op movcf2gr    two-R-op #x4537)
   (define-op movfr2gr.d  two-R-op #b100010100101110)
   (define-op movfr2gr.s  two-R-op #b100010100101101)
   (define-op movgr2fr.d  two-R-op #b100010100101010)
@@ -676,7 +703,10 @@
   (define-op mul.d  three-R-op #b111011)
   (define-op mulh.d three-R-op #b111100)
   (define-op div.d three-R-op #b1000100)
+  (define-op maskeqz three-R-op #x26)
+  (define-op masknez three-R-op #x27)
   (define-op fmadd.d four-R-op #x82)
+  (define-op fsel    four-R-op #xd0)
   (define-op fadd.d three-R-op #b1000000010)
   (define-op fsub.d three-R-op #b1000000110)
   (define-op fmul.d three-R-op #b1000001010)
@@ -877,9 +907,10 @@
       (emit-code (op cmp src0 src1 code*)
                  [20 opcode]
                  [15 (case cmp
-                       [(fp=) #x4]
-                       [(fp<) #x2]
-                       [(fp<=) #x6]
+                       [(fp= fpsel= fpselfp=) #x4]
+                       [(fp< fpsel< fpselfp<) #x2]
+                       [(fp<= fpsel<= fpselfp<=) #x6]
+                       [(unordered) #x8]
                        [else (sorry! who "unrecognized op ~s" cmp)])]
                  [10 (ax-ea-reg-code src1)]
                  [5 (ax-ea-reg-code src0)]
@@ -1303,7 +1334,7 @@
                               (emit fld.d dest %scratch0 n code*)
                               (emit fld.s dest %scratch0 n code*)))]
                    ;; just move
-                   [else (emit fmin.d dest src src code*)])]))))
+                   [else (emit fmov.d dest src code*)])]))))
 
   (define-who asm-single->double
     (lambda (code* dest src)
@@ -1319,6 +1350,25 @@
     (lambda (code* dest src)
       (Trivit (dest src)
               (emit fsqrt.d dest src code*))))
+
+  (define asm-fpminmax
+    (lambda (op)
+      (lambda (code* dest x y)
+        (Trivit (dest x y)
+          (let ([lo (if (eq? op 'fpmin) x y)]
+                [hi (if (eq? op 'fpmin) y x)])
+            ;; Keep the usual x + y NaN result and its exception behavior.
+            (emit fcmp.d 'unordered x y
+              (emit bceqz '() 12 ; ordered comparison
+                (emit fadd.d dest x y
+                  (emit b 12 ; skip the ordered comparison and select
+                    (emit fcmp.d 'fp< lo hi
+                      (emit fsel dest y x %real-zero code*)))))))))))
+
+  (define asm-fpround
+    (lambda (code* dest src)
+      (Trivit (dest src)
+        (emit frint.d dest src code*))))
 
   (define asm-fptrunc ;;@ flonum to fixnum
     (lambda (code* dest src)
@@ -1491,6 +1541,42 @@
                                      (emit sltui %cond %scratch0 1 '())))]
                           [else (bad!)])
                         (asm-conditional-jump info l1 l2 offset))])))))))
+
+  (define asm-select
+    (lambda (op)
+      (lambda (code* dest x y u v)
+        (Trivit (dest x y u v)
+          (let ([zero `(reg . ,%real-zero)])
+            ;; Select `u` when `test` is nonzero, and `v` otherwise.
+            (define (select test u v)
+              (cond
+                [(equal? v zero) (emit maskeqz dest u test code*)]
+                [(equal? u zero) (emit masknez dest v test code*)]
+                [else
+                 (emit maskeqz %scratch0 u test
+                   (emit masknez %scratch1 v test
+                     (emit or dest %scratch0 %scratch1 code*)))]))
+            (case op
+              [(isel<) (emit slt %cond x y (select %cond u v))]
+              [(isel>) (emit slt %cond y x (select %cond u v))]
+              [(isel<=) (emit slt %cond y x (select %cond v u))]
+              [(isel>=) (emit slt %cond x y (select %cond v u))]
+              [(iselu<) (emit sltu %cond x y (select %cond u v))]
+              [(isel=)
+               (cond
+                 [(equal? x zero) (select y v u)]
+                 [(equal? y zero) (select x v u)]
+                 [else (emit xor %cond x y (select %cond v u))])]
+              [else
+               (emit fcmp.d op x y
+                 (emit movcf2gr %cond %real-zero (select %cond u v)))]))))))
+
+  (define asm-fpselect
+    (lambda (op)
+      (lambda (code* dest x y u v)
+        (Trivit (dest x y u v)
+          (emit fcmp.d op x y
+            (emit fsel dest v u %real-zero code*))))))
 
   (define-who asm-fp-relop
     (lambda (info)

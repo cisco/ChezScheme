@@ -127,6 +127,7 @@
           [(and (memq 'fpmem aty*) (fpmem? a)) (fpmem->fpmem a k)]
           [(and (memq 'imm12 aty*) (imm-signed12? a)) (k (imm->imm a))]
           [(and (memq 'shamt aty*) (imm-shamt? a)) (k (imm->imm a))]
+          [(and (memq 'zero aty*) (imm0? a)) (k %real-zero)]
           [(memq 'ur aty*)
            (cond
             [(ur? a) (k a)]
@@ -416,6 +417,14 @@
     [(op (x fpur) (y fpur) (z fpur))
      `(set! ,(make-live-info) ,x (asm ,info ,(asm-fpop-2 op) ,y ,z))])
 
+  (define-instruction value (isel< isel<= isel= isel> isel>= iselu<)
+    [(op (z ur) (x zero ur) (y zero ur) (u zero ur) (v zero ur))
+     `(set! ,(make-live-info) ,z (asm ,null-info ,(asm-select op) ,x ,y ,u ,v))])
+
+  (define-instruction value (fpsel< fpsel<= fpsel=)
+    [(op (z ur) (x fpur) (y fpur) (u zero ur) (v zero ur))
+     `(set! ,(make-live-info) ,z (asm ,null-info ,(asm-select op) ,x ,y ,u ,v))])
+
   ;; pred all return multiple values
   (define-instruction pred (fp= fp< fp<=)
     [(op (x fpur) (y fpur))
@@ -632,6 +641,7 @@
                     asm-read-performance-monitoring-counter asm-read-time-stamp-counter asm-inc-cc-counter
                     asm-enter asm-sll asm-srl asm-sra asm-fpsqrt asm-fptrunc asm-fpt
                     asm-cas asm-relop asm-fp-relop asm-fpop-2 asm-fpfma asm-save-flrv asm-restore-flrv
+                    asm-select
                     asm-direct-jump asm-indirect-jump asm-literal-jump asm-condition-code
                     asm-jump asm-conditional-jump asm-library-jump
                     asm-get-tc asm-activate-thread asm-deactivate-thread asm-unactivate-thread
@@ -671,9 +681,13 @@
   (define-op xor bin-op #b0110011 #b100 #b0000000)
   (define-op slt bin-op #b0110011 #b010 #b0000000)
   (define-op sltu bin-op #b0110011 #b011 #b0000000)
+  (define-op min  bin-op #b0110011 #b100 #b0000101)
+  (define-op max  bin-op #b0110011 #b110 #b0000101)
   (define-op sll  bin-op #b0110011 #b001 #b0000000)
   (define-op srl  bin-op #b0110011 #b101 #b0000000)
   (define-op sra  bin-op #b0110011 #b101 #b0100000)
+  (define-op czero.eqz bin-op #b0110011 #b101 #b0000111)
+  (define-op czero.nez bin-op #b0110011 #b111 #b0000111)
   (define-op fmadd.d fma-op #b1000011)
   (define-op fadd.d bin-op #b1010011 #b111 #b0000001) ; #b111: dynamic rounding mode
   (define-op fsub.d bin-op #b1010011 #b111 #b0000101) ; #b111: dynamic rounding mode
@@ -683,6 +697,7 @@
   (define-op feq.d bin-op #b1010011 #b010 #b1010001)
   (define-op flt.d bin-op #b1010011 #b001 #b1010001)
   (define-op fle.d bin-op #b1010011 #b000 #b1010001)
+  (define-op fsgnj.d bin-op #b1010011 #b000 #b0010001)
 
   (define-op fsqrt.d  bin-op #b1010011 #b111 #b0101101) ; #b111: dynamic rounding mode
   (define-op fcvt.l.d bin-op #b1010011 #b001 #b1100001) ; #b001: round toward zero
@@ -1322,17 +1337,60 @@
                                       [else (bad!)])
                                     (asm-conditional-jump info l1 l2 offset))])))))))
 
-  (define-who asm-fp-relop
+  (define-who emit-fp-compare
+    (lambda (op x y code*)
+      (case op
+        [(fp= fpsel=) (emit feq.d %cond x y code*)]
+        [(fp< fpsel<) (emit flt.d %cond x y code*)]
+        [(fp<= fpsel<=) (emit fle.d %cond x y code*)]
+        [else (sorry! who "unrecognized op ~s" op)])))
+
+  (define (emit-select-bits dest test u v code*)
+    ;; Select `u` when `test` is nonzero, and `v` otherwise.
+    (let ([zero `(reg . ,%real-zero)])
+      (cond
+        [(equal? v zero) (emit czero.eqz dest u test code*)]
+        [(equal? u zero) (emit czero.nez dest v test code*)]
+        [else
+         ;; Read both inputs before writing an aliased destination.
+         (emit czero.eqz %scratch0 u test
+           (emit czero.nez %scratch1 v test
+             (emit or dest %scratch0 %scratch1 code*)))])))
+
+  (define (emit-signed-select dest x y u v code*)
+    ;; Tagged fixnums have the same signed order as their untagged values.
+    (cond
+      [(and (equal? x u) (equal? y v)) (emit min dest x y code*)]
+      [(and (equal? x v) (equal? y u)) (emit max dest x y code*)]
+      [else
+       (emit slt %cond x y (emit-select-bits dest %cond u v code*))]))
+
+  (define asm-select
+    (lambda (op)
+      (lambda (code* dest x y u v)
+        (Trivit (dest x y u v)
+          (define (select test u v)
+            (emit-select-bits dest test u v code*))
+          (case op
+            [(isel<) (emit-signed-select dest x y u v code*)]
+            [(isel>) (emit-signed-select dest y x u v code*)]
+            [(isel<=) (emit-signed-select dest y x v u code*)]
+            [(isel>=) (emit-signed-select dest x y v u code*)]
+            [(iselu<) (emit sltu %cond x y (select %cond u v))]
+            [(isel=)
+             (let ([zero `(reg . ,%real-zero)])
+               (cond
+                 [(equal? x zero) (select y v u)]
+                 [(equal? y zero) (select x v u)]
+                 [else (emit xor %cond x y (select %cond v u))]))]
+            [else (emit-fp-compare op x y (select %cond u v))])))))
+
+  (define asm-fp-relop
     (lambda (info)
       (lambda (l1 l2 offset x y)
         (Trivit (x y)
           (values
-           (let ([op (info-condition-code-type info)])
-             (case op
-               [(fp=) (emit feq.d %cond x y '())]
-               [(fp<) (emit flt.d %cond x y '())]
-               [(fp<=) (emit fle.d %cond x y '())]
-               [else (sorry! who "unrecognized op ~s" op)]))
+           (emit-fp-compare (info-condition-code-type info) x y '())
            (asm-conditional-jump info l1 l2 offset))))))
 
   (define asm-read-performance-monitoring-counter
@@ -1483,7 +1541,7 @@
                     (if double?
                         (emit fld dest %scratch0 n code*)
                         (emit flw dest %scratch0 n code*)))]
-             [else (emit fmin.d dest src src code*)])]))))
+             [else (emit fsgnj.d dest src src code*)])]))))
 
   (define-who asm-single->double
     (lambda (code* dest src)

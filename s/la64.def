@@ -10,3 +10,6 @@
 (define-constant unaligned-integers #t)
 (define-constant integer-divide-instruction #t)
 (define-constant signed-constant-division #t)
+(define-constant conditional-select-instruction #t)
+;; The directed conversions can set FE_INEXACT, so use libm for them.
+(define-constant fpround-instruction 'round-only)

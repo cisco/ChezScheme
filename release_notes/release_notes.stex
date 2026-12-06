@@ -39,7 +39,7 @@ procedure) is given in parentheses.
      \item AArch64 including Android, nonthreaded (arm64le) and threaded (tarm64le)
      \item ARMv6 (32-bit armhf), nonthreaded (arm32le) and threaded (tarm32le)
      \item ARMv7 (32-bit armel) including Android, nonthreaded (armv7le) and threaded (tarmv7le)
-     \item RV64G (64-bit RISC-V), nonthreaded (rv64le) and threaded (trv64le)
+     \item RVA23U64 (64-bit RISC-V), nonthreaded (rv64le) and threaded (trv64le)
      \item LoongArch64 (64-bit LoongArch), nonthreaded (la64le) and threaded (tla64le)
      \item PowerPC (32-bit), nonthreaded (ppc32le) and threaded (tppc32le)
      \end{itemizeC}
@@ -121,6 +121,11 @@ Online versions of both books can be found at
 
 %-----------------------------------------------------------------------------
 \section{Functionality Changes}\label{section:functionality}
+
+\subsection{RISC-V targets the RVA23U64 profile (10.5.0)}
+
+The native RISC-V compiler targets the RVA23U64 profile and uses its Zicond
+extension for conditional selection.
 
 \subsection{Type recovery repairs (10.5.0)}
 
@@ -4207,6 +4212,18 @@ Filling a 4KB bytevector is about 2.5 times faster; filling 50MB is
 about twice as fast.  Filling a 512-element fxvector is also about
 twice as fast.  Windows, other architectures, and 2- and
 4-byte-element fills are unchanged.
+
+\subsection{Inline conditional selection and flonum rounding (10.5.0)}
+
+LoongArch64 and RISC-V can select between fixnum results without branching.
+LoongArch64 also supports this for flonum results.
+On both architectures a conditional with a zero result in one arm can
+use a single conditional-zero instruction to select the result.  RISC-V can also
+use a single integer instruction for \scheme{fxmin} and \scheme{fxmax}.
+On LoongArch64, the inline implementations of \scheme{flmin} and
+\scheme{flmax} use a floating-point select for ordered arguments.
+
+LoongArch64 also inlines \scheme{flround}.
 
 \subsection{Constant fixnum division (10.5.0)}
 
