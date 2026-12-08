@@ -10052,6 +10052,22 @@ fx.mo:Expected error in mat fxreverse-bit-field: "fxreverse-bit-field: invalid e
 fx.mo:Expected error in mat fxreverse-bit-field: "fxreverse-bit-field: invalid end index <int>".
 fx.mo:Expected error in mat fxreverse-bit-field: "fxreverse-bit-field: invalid end index <-int>".
 fx.mo:Expected error in mat fxreverse-bit-field: "fxreverse-bit-field: start index 7 is greater than end index 5".
+fx.mo:Expected error in mat fxconstant-division: "fxquotient: fixnum overflow computing (fxquotient <-int> -1)".
+fx.mo:Expected error in mat fxconstant-division: "fxquotient: attempt to divide by zero".
+fx.mo:Expected error in mat fxconstant-division: "fxquotient: 1.0 is not a fixnum".
+fx.mo:Expected error in mat fxconstant-division: "fxquotient: <int> is not a fixnum".
+fx.mo:Expected error in mat fxconstant-division: "fxquotient: 1.0 is not a fixnum".
+fx.mo:Expected error in mat fxconstant-division: "fxquotient: <int> is not a fixnum".
+fx.mo:Expected error in mat fxconstant-division: "fxquotient: not-a-number is not a fixnum".
+fx.mo:Expected error in mat fxconstant-division: "fx/: 1.0 is not a fixnum".
+fx.mo:Expected error in mat fxconstant-division: "fx/: <int> is not a fixnum".
+fx.mo:Expected error in mat fxconstant-division: "fx/: not-a-number is not a fixnum".
+fx.mo:Expected error in mat fxconstant-division: "fxremainder: 1.0 is not a fixnum".
+fx.mo:Expected error in mat fxconstant-division: "fxremainder: <int> is not a fixnum".
+fx.mo:Expected error in mat fxconstant-division: "fxremainder: not-a-number is not a fixnum".
+fx.mo:Expected error in mat fxconstant-division: "fxquotient: fixnum overflow computing (fxquotient <-int> -1)".
+fx.mo:Expected error in mat fxconstant-division: "fxquotient: attempt to divide by zero".
+fx.mo:Expected error in mat fxconstant-division: "fxquotient: fixnum overflow computing (fxquotient <-int> -1)".
 fl.mo:Expected error in mat flonum->fixnum: "incorrect argument count in call (flonum->fixnum)".
 fl.mo:Expected error in mat flonum->fixnum: "incorrect argument count in call (flonum->fixnum 3.3 4.4)".
 fl.mo:Expected error in mat flonum->fixnum: "flonum->fixnum: 3 is not a flonum".

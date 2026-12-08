@@ -7275,6 +7275,18 @@
     (lambda (id datum)
       (d->s id datum who))))
 
+;; attaches the source of `src-stx` to syntax `x`, using the same
+;; representation as `source-wrap`; used, for example, to give the
+;; procedure produced by a `foreign-procedure` form a source location
+(set! $syntax-with-source-of
+  (lambda (x src-stx)
+    (let ([ae (syntax->annotation src-stx)])
+      (if ae
+          (make-syntax-object
+            (make-annotation x (annotation-source ae) (strip x empty-wrap) (annotation-flags ae))
+            empty-wrap)
+          x))))
+
 ;; for bootstrapping via "reboot.ss":
 (set! $datum->environment-syntax
   (lambda (sym env)
@@ -9063,7 +9075,7 @@
                        keep-accum))))]))))
 
 (define $make-foreign-procedure
-  (lambda (who conv* foreign-name ?foreign-addr type* result-type)
+  (lambda (who stx conv* foreign-name ?foreign-addr type* result-type)
     (let ([unsafe? (= (optimize-level) 3)]
           [disable-interrupts? (memq 'disable-interrupts conv*)])
       (define (check-strings-allowed)
@@ -9281,18 +9293,24 @@
                                (values (result-filter v) errno)))]
                         [else
                          (lambda (call) #`(result-filter #,call))])]))])
-            #`(let ([foreign-addr ?foreign-addr]
-                    #,@(if unsafe?
-                           #'()
-                           #'([err (lambda (who x)
-                                     ($oops (or who foreign-name)
-                                            "invalid foreign-procedure argument ~s"
-                                            x))])))
-                (let ([p ($foreign-procedure (conv ...) foreign-name foreign-addr (extra-arg ... arg ... ...) result)])
-                  (lambda (extra ... t ...)
-                    extra-check ... check ... ...
-                    #,@(if disable-interrupts? (list #'(disable-interrupts)) '())
-                    #,(wrap-result #`(p extra ... actual ... ...)))))))))))
+            ;; propagate the source of the `foreign-procedure` form to the lambda
+            ;; so that the procedure has file and line information
+            (let ([annotated-func
+                   ($syntax-with-source-of
+                     #`(lambda (extra ... t ...)
+                         extra-check ... check ... ...
+                         #,@(if disable-interrupts? (list #'(disable-interrupts)) '())
+                         #,(wrap-result #`(p extra ... actual ... ...)))
+                     stx)])
+              #`(let ([foreign-addr ?foreign-addr]
+                      #,@(if unsafe?
+                             #'()
+                             #'([err (lambda (who x)
+                                       ($oops (or who foreign-name)
+                                              "invalid foreign-procedure argument ~s"
+                                              x))])))
+                  (let ([p ($foreign-procedure (conv ...) foreign-name foreign-addr (extra-arg ... arg ... ...) result)])
+                    #,annotated-func)))))))))
 
 (define-syntax foreign-procedure
   (lambda (x)
@@ -9304,7 +9322,7 @@
     (syntax-case x ()
       [(_ c ... ?name (arg ...) result)
        (lambda (r)
-         ($make-foreign-procedure 'foreign-procedure
+         ($make-foreign-procedure 'foreign-procedure x
            ($filter-conv 'foreign-procedure #'(c ...) (length #'(arg ...)))
            (let ([x (datum ?name)]) (and (string? x) x))
            #'($foreign-entry ?name)

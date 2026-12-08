@@ -112,6 +112,14 @@
       (define Expr*
         (lambda (e*)
           (map Expr1 e*)))
+      (define (same-division-operand? e1 e2)
+        (nanopass-case (L7 Expr) e1
+          [,x (and (uvar? x) (not (uvar-assigned? x)) (eq? x e2))]
+          [(quote ,d1)
+           (nanopass-case (L7 Expr) e2
+             [(quote ,d2) (eqv? d1 d2)]
+             [else #f])]
+          [else #f]))
       (define unboxed-fp->boxed
         (lambda (e)
           (let ([t (make-tmp 't)]
@@ -224,6 +232,34 @@
                         (%mref ,e ,%zero ,(constant flonum-data-disp) fp)
                         e)])
              (values `(set! ,lvalue ,e) #f))))]
+      [(values ,info
+         (call ,info1 ,mdcl1 ,pr1 ,e1 (quote ,d1))
+         (call ,info2 ,mdcl2 ,pr2 ,e2 (quote ,d2)))
+       ;; Both calls use unchecked fixnum semantics, and their operands cannot
+       ;; change or have effects. Share this local pair before expanding either.
+       (guard (and (= (primref-level pr1) 3) (= (primref-level pr2) 3)
+                   (not (info-call-shift-attachment? info1))
+                   (not (info-call-shift-attachment? info2))
+                   (or (and (memq (primref-name pr1) '(fxquotient fx/))
+                            (eq? (primref-name pr2) 'fxremainder))
+                       (and (eq? (primref-name pr1) 'fxremainder)
+                            (memq (primref-name pr2) '(fxquotient fx/))))
+                   (target-fixnum? d1) (eqv? d1 d2)
+                   (not (memv d1 '(0 -1)))
+                   (same-division-operand? e1 e2)))
+       (let ([q (make-tmp 'q)]
+             [q-first? (not (eq? (primref-name pr1) 'fxremainder))]
+             [op-info (make-info-call #f #f #f #f #f)])
+         (Expr
+           (with-output-language (L7 Expr)
+             (let ([q-call (if q-first?
+                              `(call ,info1 ,mdcl1 ,pr1 ,e1 (quote ,d1))
+                              `(call ,info2 ,mdcl2 ,pr2 ,e2 (quote ,d2)))]
+                   [r `(call ,op-info #f ,(lookup-primref 3 'fx-) ,e1
+                         (call ,op-info #f ,(lookup-primref 3 'fx*) ,q (quote ,d1)))])
+               `(let ([,q ,q-call])
+                  (values ,info ,(if q-first? q r) ,(if q-first? r q)))))
+           can-unbox-fp?))]
       [(values ,info ,[e* #f -> e* unboxed-fp?*] ...) (values `(values ,info ,e* ...) #f)]
       [(alloc ,info ,e) (values `(alloc ,info ,(Expr1 e)) #f)]
       [(if ,[e0 #f -> e0 unboxed-fp?0] ,[e1 can-unbox-fp? -> e1 unboxed-fp?1] ,[e2 can-unbox-fp? -> e2 unboxed-fp?2])
@@ -2016,13 +2052,18 @@
                       ,(%inline sra ,e1 (immediate ,n))
                       (immediate ,(- (constant fixnum-factor))))))]
            [else #f])])
-      (define-inline 3 fxmod
-        [(e1 e2)
-         (nanopass-case (L7 Expr) e2
-           [(quote ,d)
-            (and (target-fixnum-power-of-two d)
-                 (%inline logand ,e1 (immediate ,(fix (- d 1)))))]
-           [else #f])])
+      (let ()
+        (define (build-fxmod/p2 e1 e2)
+          (nanopass-case (L7 Expr) e2
+            [(quote ,d)
+             (and (target-fixnum-power-of-two d)
+                  (%inline logand ,e1 (immediate ,(fix (- d 1)))))]
+            [else #f]))
+        (define-inline 3 fxmod
+          [(e1 e2) (build-fxmod/p2 e1 e2)])
+        (define-inline 3 fxmodulo
+          [(e1 e2) (build-fxmod/p2 e1 e2)])
+      )
       (let ()
         (define (build-fx* e1 e2 ovfl?)
           (define (fx*-constant e n)
@@ -2108,6 +2149,34 @@
                     ,(build-fx* e1 e2 #f)
                     ,(build-libcall #t src sexpr fx*/wraparound e1 e2)))]))
         (let ()
+          ;; Signed multiply-high multiplier and shift for division by d,
+          ;; using Hacker's Delight, section 10-3. d is a signed width-bit
+          ;; integer other than 0 or +/-1. Only the counter and shift counts
+          ;; are bounded fixnums; word-sized intermediates need exact arithmetic
+          ;; even when the compiler host has fewer bits than the target.
+          (define (signed-division-magic d width)
+            (let* ([half (expt 2 (fx- width 1))]
+                   [ad (abs d)]
+                   [t (+ half (if (< d 0) 1 0))]
+                   [anc (- t 1 (modulo t ad))])
+              (let loop ([p (fx- width 1)]
+                         [q1 (quotient half anc)] [r1 (modulo half anc)]
+                         [q2 (quotient half ad)] [r2 (modulo half ad)])
+                (let* ([p (fx+ p 1)]
+                       [r1 (* r1 2)]
+                       [q1 (+ (* q1 2) (if (>= r1 anc) 1 0))]
+                       [r1 (if (>= r1 anc) (- r1 anc) r1)]
+                       [r2 (* r2 2)]
+                       [q2 (+ (* q2 2) (if (>= r2 ad) 1 0))]
+                       [r2 (if (>= r2 ad) (- r2 ad) r2)]
+                       [delta (- ad r2)])
+                  (if (or (< q1 delta) (and (= q1 delta) (= r1 0)))
+                      (loop p q1 r1 q2 r2)
+                      (let ([m (* (+ q2 1) (if (< d 0) -1 1))])
+                        ;; Interpret the multiplier as a signed target word.
+                        (values (- (modulo (+ m half) (* half 2)) half)
+                                (fx- p width))))))))
+
           (define build-fx/p2
             (lambda (e1 p2)
               (bind #t (e1)
@@ -2121,12 +2190,51 @@
                          (immediate ,(fx- (constant fixnum-bits) p2))))
                      (immediate ,(fx+ p2 (constant fixnum-offset))))))))
 
+          (define (build-fx/constant e d)
+            (let-values ([(m shift) (signed-division-magic (fix d) (constant ptr-bits))])
+              (bind #t (e)
+                ;; Only e and the final result are tagged Scheme values. The
+                ;; high product and corrections use signed target-word arithmetic.
+                (bind #t uptr ([high (%inline */high ,e (immediate ,m))])
+                  (bind #t uptr ([q (%inline sra
+                                      ,(cond
+                                         [(and (> d 0) (< m 0)) (%inline + ,high ,e)]
+                                         [(and (< d 0) (> m 0)) (%inline - ,high ,e)]
+                                         [else high])
+                                      (immediate ,shift))])
+                    ;; Add one to a negative floor quotient to truncate to zero.
+                    (build-fix (%inline + ,q
+                                 ,(%inline srl ,q (immediate ,(- (constant ptr-bits) 1))))))))))
+
           (define build-fx/
             (lambda (src sexpr e1 e2)
-              (or (nanopass-case (L7 Expr) e2
+              (or (nanopass-case (L7 Expr) e1
+                    [(call ,info ,mdcl ,pr ,e (quote ,d1))
+                     (guard (and (= (primref-level pr) 3)
+                                 (memq (primref-name pr) '(fxquotient fx/))
+                                 (not (info-call-shift-attachment? info))))
+                     (nanopass-case (L7 Expr) e2
+                       [(quote ,d2)
+                        (and (target-fixnum? d1) (target-fixnum? d2)
+                             ;; An inner /-1 can overflow even if the combined
+                             ;; quotient fits. Neither division may be by zero.
+                             (not (memv d1 '(0 -1))) (not (= d2 0))
+                             (let ([d (* d1 d2)])
+                               (and (target-fixnum? d)
+                                    (build-fx/ src sexpr e `(quote ,d)))))]
+                       [else #f])]
+                    [else #f])
+                  (nanopass-case (L7 Expr) e2
                     [(quote ,d)
-                     (let ([i (target-fixnum-power-of-two d)])
-                       (and i (build-fx/p2 e1 i)))]
+                     (and (target-fixnum? d)
+                          (cond
+                            [(= d 1) e1]
+                            [(target-fixnum-power-of-two d) =>
+                             (lambda (i) (build-fx/p2 e1 i))]
+                            [(and (constant signed-constant-division)
+                                  (not (= d 0)) (not (= d -1)))
+                             (build-fx/constant e1 d)]
+                            [else #f]))]
                     [else #f])
                   (if (constant integer-divide-instruction)
                       (build-fix (%inline / ,e1 ,e2))

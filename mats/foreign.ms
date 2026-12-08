@@ -378,6 +378,19 @@
    (eq? 'foo ((foreign-procedure __atomic "idiptr" (scheme-object) scheme-object) 'foo))
    (eq? 'foo ((foreign-procedure __atomic __alloc "idiptr" (scheme-object) scheme-object) 'foo))
 
+   ;; procedure produced by `foreign-procedure` gets the form's source
+   (let* ([sfd (make-source-file-descriptor "fp-src.ss" (open-bytevector-input-port #vu8()))]
+          [src (make-source-object sfd 3 50)]
+          [form '(foreign-procedure "idiptr" (scheme-object) scheme-object)]
+          [p (parameterize ([generate-inspector-information #t])
+               (compile (make-annotation form src form)))]
+          [s (((inspect/object p) 'code) 'source-object)])
+     (and (eq? 'foo (p 'foo))
+          s
+          (equal? "fp-src.ss" (source-file-descriptor-path (source-object-sfd s)))
+          (eqv? 3 (source-object-bfp s))
+          (eqv? 50 (source-object-efp s))))
+
    (parameterize ([current-eval interpret])
        (eq? 'foo ((foreign-procedure "idiptr" (scheme-object) scheme-object) 'foo)))
 
