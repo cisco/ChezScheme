@@ -3099,6 +3099,15 @@ in fasl files does not generally make sense.
 %-----------------------------------------------------------------------------
 \section{Bug Fixes}\label{section:bugfixes}
 
+\subsection{Shifting by a bignum amount (10.5.0)}
+
+\scheme{bitwise-arithmetic-shift-left} with a bignum shift amount
+and a nonzero argument raises an out-of-memory exception instead of
+trying to allocate the result, and shifting right by a bignum amount
+returns \scheme{0} or \scheme{-1} immediately.
+\scheme{bitwise-bit-field} with a nonnegative argument and a bignum
+end index no longer builds a mask of that size.
+
 \subsection{Repair \scheme{collect} into the static generation with a minimum target (10.5.0)}
 
 A call to \scheme{collect} with the maximum nonstatic generation, a
