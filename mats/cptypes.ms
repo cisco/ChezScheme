@@ -2260,6 +2260,10 @@
         `(lambda (x) (,vec-set! x 0 ,val) #f))))
 
 (mat cptypes-null-vectors
+  ; The empty mutable vector is still possible after the predicate succeeds.
+  ((parameterize ([enable-cp0 #t])
+     (compile '(lambda (v) (and (mutable-vector? v) (eq? v '#())))))
+   (vector))
   (test-null-vector 'vector? '#() '#(7) 'vector-set! 7)
   (test-null-vector 'vector? (vector->immutable-vector '#()) (vector->immutable-vector '#(7)) 'vector-set! 7)
   (test-null-vector 'string? "" "7" 'string-set! #\7)
