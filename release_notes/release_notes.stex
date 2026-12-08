@@ -3099,6 +3099,14 @@ in fasl files does not generally make sense.
 %-----------------------------------------------------------------------------
 \section{Bug Fixes}\label{section:bugfixes}
 
+\subsection{Shifting zero by a large amount (10.5.0)}
+
+\scheme{ash}, \scheme{bitwise-arithmetic-shift}, and
+\scheme{bitwise-arithmetic-shift-left} return \scheme{0} for a zero
+argument without allocating space for a result with the shift's
+size, and \scheme{bitwise-bit-field} on a nonnegative fixnum with a
+large end index does not allocate a mask of that size.
+
 \subsection{Reject reads into immutable buffers (10.5.0)}
 
 \scheme{get-string-n!}, \scheme{get-string-some!},
