@@ -5690,48 +5690,55 @@ evaluating module init
   ; `static` counts as one more than the maximum nonstatic generation, so
   ; that generation goes to the static one whatever the minimum target;
   ; check that it does, that it is counted there, and that a young object
-  ; stored into it is still tracked
-  (let ()
-    (define (static-vector-bytes)
-      (let ([a (assq 'vector (object-counts))])
-        (cond [(and a (assq 'static (cdr a))) => cddr] [else 0])))
-    (define (try min-tg)
-      (with-interrupts-disabled
-        (let* ([v (make-vector 20000 #f)] [n (compute-size v)])
-          (collect (collect-maximum-generation) (collect-maximum-generation))
-          (let ([b0 (bytes-allocated 'static)] [c0 (static-vector-bytes)])
-            (collect (collect-maximum-generation) min-tg 'static)
-            (and (>= (- (bytes-allocated 'static) b0) n)
-                 (>= (- (static-vector-bytes) c0) n)
-                 (let ([s (make-string 10 #\a)])
-                   (vector-set! v 0 s)
-                   (collect 0 1)
-                   (eq? (vector-ref v 0) s)))))))
-    (and (try 1) (try (collect-maximum-generation))))
+  ; stored into it is still tracked (in a separate process, since the
+  ; check makes every live object static)
+  (equal?
+    (separate-eval
+      '(let ()
+         (define (static-vector-bytes)
+           (let ([a (assq 'vector (object-counts))])
+             (cond [(and a (assq 'static (cdr a))) => cddr] [else 0])))
+         (define (try min-tg)
+           (with-interrupts-disabled
+             (let* ([v (make-vector 20000 #f)] [n (compute-size v)])
+               (collect (collect-maximum-generation) (collect-maximum-generation))
+               (let ([b0 (bytes-allocated 'static)] [c0 (static-vector-bytes)])
+                 (collect (collect-maximum-generation) min-tg 'static)
+                 (and (>= (- (bytes-allocated 'static) b0) n)
+                      (>= (- (static-vector-bytes) c0) n)
+                      (let ([s (make-string 10 #\a)])
+                        (vector-set! v 0 s)
+                        (collect 0 1)
+                        (eq? (vector-ref v 0) s)))))))
+         (and (try 1) (try (collect-maximum-generation)))))
+    "#t\n")
   ; after lowering collect-maximum-generation, a collection into the
   ; static generation moves every nonstatic object there and leaves no
-  ; stale reference in a static object
-  (let ()
-    (define (try collect-static)
-      (parameterize ([collect-maximum-generation (max (collect-maximum-generation) 2)])
-        (with-interrupts-disabled
-          (let ([s (make-string 10 #\a)])
-            (collect 0 1)
-            (collect 1 2)
-            (let* ([v (make-vector 20000 s)] [n (compute-size v 0)])
-              (collect 0 1)
-              (collect-maximum-generation 1)
-              (let ([b0 (bytes-allocated 'static)])
-                (and (collect-static v n)
-                     (>= (- (bytes-allocated 'static) b0) n)
-                     (begin
-                       (collect 1 1)
-                       (eq? (vector-ref v 0) s)))))))))
-    (and (try (lambda (v n) (collect 1 'static) #t))
-         (try (lambda (v n) (collect 1 1 'static) #t))
-         (try (lambda (v n)
-                (let ([r (collect 1 'static 'static (list v))])
-                  (and (= (length r) 1) (>= (car r) n)))))))
+  ; stale reference in a static object (also in a separate process)
+  (equal?
+    (separate-eval
+      '(let ()
+         (define (try collect-static)
+           (parameterize ([collect-maximum-generation (max (collect-maximum-generation) 2)])
+             (with-interrupts-disabled
+               (let ([s (make-string 10 #\a)])
+                 (collect 0 1)
+                 (collect 1 2)
+                 (let* ([v (make-vector 20000 s)] [n (compute-size v 0)])
+                   (collect 0 1)
+                   (collect-maximum-generation 1)
+                   (let ([b0 (bytes-allocated 'static)])
+                     (and (collect-static v n)
+                          (>= (- (bytes-allocated 'static) b0) n)
+                          (begin
+                            (collect 1 1)
+                            (eq? (vector-ref v 0) s)))))))))
+         (and (try (lambda (v n) (collect 1 'static) #t))
+              (try (lambda (v n) (collect 1 1 'static) #t))
+              (try (lambda (v n)
+                     (let ([r (collect 1 'static 'static (list v))])
+                       (and (= (length r) 1) (>= (car r) n))))))))
+    "#t\n")
   (parameterize ([collect-maximum-generation 4]
                  [collect-generation-radix 2]
                  [collect-trip-bytes (expt 2 20)]
