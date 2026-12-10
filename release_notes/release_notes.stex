@@ -3099,6 +3099,17 @@ in fasl files does not generally make sense.
 %-----------------------------------------------------------------------------
 \section{Bug Fixes}\label{section:bugfixes}
 
+\subsection{Repair \scheme{collect} into the static generation after lowering the maximum generation (10.5.0)}
+
+After \scheme{collect-maximum-generation} was lowered, a collection of
+the new maximum generation into the static generation, as in
+\scheme{(collect 1 'static)} after
+\scheme{(collect-maximum-generation 1)}, left the older generations
+uncollected and did not track references into them from the newly
+static objects. A later collection could then leave a static object
+with a stale reference. Such a collection now moves every nonstatic
+object into the static generation.
+
 \subsection{Repair \scheme{collect} into the static generation with a minimum target (10.5.0)}
 
 A call to \scheme{collect} with the maximum nonstatic generation, a
