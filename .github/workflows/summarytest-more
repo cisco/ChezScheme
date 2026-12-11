@@ -1,7 +1,7 @@
 -------- o=0 spi=t spi --------
 -------- o=3 spi=t spi --------
--------- o=0 hci=503 ctb=(/ (collect-trip-bytes) 64) cl=9 ctb --------
--------- o=3 hci=503 ctb=(/ (collect-trip-bytes) 64) cl=9 ctb --------
+-------- o=0 hci=503 ctb=(/ (collect-trip-bytes) 64) cl=9 sfs=t ctb-sfs --------
+-------- o=3 hci=503 ctb=(/ (collect-trip-bytes) 64) cl=9 sfs=t ctb-sfs --------
 -------- o=0 spi=t cis=t cmg=1 cis --------
 -------- o=3 spi=t cis=t cmg=1 cis --------
 -------- o=0 hci=101 cis=t cmg=6 hci-cis --------
@@ -10,8 +10,8 @@
 -------- o=3 spi=t cp0=t ctb=(/ (collect-trip-bytes) 64) cgr=6 ctb-cgr --------
 -------- o=0 spi=t hci=101 p=t eoc=f hci-p --------
 -------- o=3 spi=t hci=101 p=t eoc=f hci-p --------
--------- o=0 hci=101 cp0=t p=t cl=9 hci-cl-p --------
--------- o=3 hci=101 cp0=t p=t cl=9 hci-cl-p --------
+-------- o=0 hci=101 cp0=t p=t cl=9 sfs=t hci-cl-p-sfs --------
+-------- o=3 hci=101 cp0=t p=t cl=9 sfs=t hci-cl-p-sfs --------
 -------- o=0 eval=interpret spi --------
 -------- o=3 eval=interpret spi --------
 -------- o=0 cp0=t eval=interpret spi-cp0 --------

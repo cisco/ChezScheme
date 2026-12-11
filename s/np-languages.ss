@@ -15,7 +15,7 @@
 
 #!chezscheme
 (module np-languages ()
-  (export sorry! var? var-index var-index-set! prelex->uvar make-tmp make-assigned-tmp
+  (export sorry! var? var-index var-index-set! prelex->uvar make-tmp make-tmp-like make-assigned-tmp
     make-unspillable make-cpvar make-restricted-unspillable
     uvar? uvar-name uvar-type uvar-type-set! uvar-source
     uvar-referenced? uvar-referenced! uvar-assigned? uvar-assigned!
@@ -289,6 +289,11 @@
     (case-lambda
       [(name) (make-tmp name 'ptr)]
       [(name type) ($make-uvar name #f type '() (uvar-flags-mask referenced))]))
+  (define make-tmp-like
+    ; a fresh variable with the same name and source as `x`, so that it
+    ; is reported in the same way by the inspector
+    (lambda (x)
+      ($make-uvar (uvar-name x) (uvar-source x) 'ptr '() (uvar-flags-mask referenced))))
   (define make-assigned-tmp
     (case-lambda
       [(name) (make-assigned-tmp name 'ptr)]

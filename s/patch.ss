@@ -31,3 +31,8 @@
      (set! mutex-release (lambda (m) (void)))
      (set! $tc-mutex (void))]))
 
+
+; in case the host Scheme predates `enable-safe-for-space-closures`
+(unless (#%$top-level-bound? 'enable-safe-for-space-closures)
+  (#%$set-top-level-value! 'enable-safe-for-space-closures
+    ($make-thread-parameter #f (lambda (x) (and x #t)))))

@@ -110,6 +110,8 @@
 
 (define enable-unsafe-variable-reference ($make-thread-parameter #f (lambda (x) (and x #t))))
 
+(define enable-safe-for-space-closures ($make-thread-parameter #f (lambda (x) (and x #t))))
+
 (define-who current-generate-id
   ($make-thread-parameter
    (lambda (sym)
