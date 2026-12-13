@@ -99,6 +99,7 @@
     (#{conditional/colon cgos0c9ufi1rq-fm} alternative consequent)
     (#{justify cgos0c9ufi1rq-e1} mincol colinc minpad pad-char before? after? initial margin columns segments)
     (#{abort cgos0c9ufi1rq-ft} n m super?)
+    (#{abort/three chez-format-abort-three-895} n m k super?)
     (#{iteration cgos0c9ufi1rq-e2} body n sublists? use-remaining? at-least-once?)
     (#{columntrack cgos0c9ufi1rq-fq} body)
   )
@@ -566,9 +567,13 @@
                      [else (misplaced-directive)]))]
                 [(#\^)
                  (no-at)
-                 (directive
-                   (abort [true? n #f] [true? m #f] [implicit colon?])
-                   #f)]
+                 (if (fx>= (length p*) 3)
+                     (directive
+                       (abort/three [true? n #f] [true? m #f] [true? k #f] [implicit colon?])
+                       #f)
+                     (directive
+                       (abort [true? n #f] [true? m #f] [implicit colon?])
+                       #f))]
                 [(#\{ #|}|#)
                  (when (null? cmd*) (set! column? #t))
                  (parameters ([n (nnfixnum? n #f)])
@@ -1657,6 +1662,15 @@
                         (if (if n
                                 (if m (eqv? n m) (eqv? n 0))
                                 (null? (if super? super-arg*  arg*)))
+                            (fail arg* super?)
+                            (loop (cdr cmd*) arg*)))]
+                     [abort/three (n m k super?)
+                      (vparams arg* ([n (true? n)] [m (true? m)] [k (true? k)])
+                        (if (if k
+                                (<= n m k)
+                                (if n
+                                    (if m (eqv? n m) (eqv? n 0))
+                                    (null? (if super? super-arg* arg*))))
                             (fail arg* super?)
                             (loop (cdr cmd*) arg*)))]
                      [columntrack (body)

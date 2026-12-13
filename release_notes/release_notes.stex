@@ -3107,6 +3107,7 @@ in fasl files does not generally make sense.
 %-----------------------------------------------------------------------------
 \section{Bug Fixes}\label{section:bugfixes}
 
+
 \subsection{Preserve identity of self-referencing procedures in vfasl files (10.5.0)}
 
 In a file created by \scheme{vfasl-convert-file}, a procedure with no
@@ -3145,6 +3146,12 @@ already been reached when its card was swept. A later collection of the
 younger generation then skipped the card, so the car was neither
 updated when its object moved nor broken when its object was collected,
 and it could refer to memory that had been freed.
+
+\subsection{Support three parameters for the tilde-circumflex format directive (10.5.0)}
+
+The tilde-circumflex directive of \scheme{format} now accepts three
+numeric parameters and terminates formatting when they are in
+nondecreasing order.
 
 \subsection{Repair \scheme{collect} into the static generation after lowering the maximum generation (10.5.0)}
 

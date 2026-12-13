@@ -7830,6 +7830,8 @@ format.mo:Expected error in mat format-goto: "format: ~:* would move before firs
 format.mo:Expected error in mat format-dollar: "format: expected real number for ~$, received a".
 format.mo:Expected error in mat format-dollar: "format: expected real number for ~$, received 1.0+3.0i".
 format.mo:Expected error in mat format-dollar: "format: expected real number for ~$, received 1+3i".
+format.mo:Expected error in mat format-slib22: "format: too many parameters in ~^ directive "~1,2,3,4^"".
+format.mo:Expected error in mat format-slib22: "format: too few arguments for control string "~v,v,v^"".
 7.mo:Expected error in mat load/compile-file: "load: failed for /file/not/there: no such file or directory".
 7.mo:Expected error in mat load/compile-file: "compile-file: failed for /file/not/there.ss: no such file or directory".
 7.mo:Expected error in mat load/compile-file: "load-program: abc is not a string".
