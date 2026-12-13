@@ -3588,6 +3588,8 @@
      #t)
    ($test-right-shift (lambda (x n) (ash x (- n))))
    (eqv? (ash 0 (expt 2 28)) 0)
+   (eqv? (ash 0 (most-positive-fixnum)) 0)
+   (eqv? (bitwise-arithmetic-shift-left 0 (most-positive-fixnum)) 0)
 )
 
 (mat bitwise-arithmetic-shift
@@ -3712,6 +3714,10 @@
   (error? (bitwise-bit-field 35 5 3))
   (error? (bitwise-bit-field 35 (+ (* (greatest-fixnum) 2) 10) (* (greatest-fixnum) 2)))
   (eqv? (bitwise-bit-field 35 100 150) 0)
+  (eqv? (bitwise-bit-field 0 0 (most-positive-fixnum)) 0)
+  (eqv? (bitwise-bit-field 13 2 (most-positive-fixnum)) 3)
+  (eqv? (bitwise-bit-field (most-positive-fixnum) (fx- (fixnum-width) 2) (most-positive-fixnum)) 1)
+  (eqv? (bitwise-bit-field 13 (fx- (most-positive-fixnum) 1) (most-positive-fixnum)) 0)
   (eqv? (bitwise-bit-field -35 100 150) (- (expt 2 50) 1))
   (do ([n 1000 (fx- n 1)])
       ((fx= n 0) #t)

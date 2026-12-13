@@ -1071,7 +1071,7 @@
          [(fixnum?)
           (let ([max-fx-shift (- (constant fixnum-bits) 1)])
             (if (fx> n max-fx-shift)
-                (integer-ash x n)
+                (if (fx= x 0) 0 (integer-ash x n))
                 (let ([m (fxsll/wraparound x n)])
                   (if (fx= (fxsra m n) x)
                       m
@@ -2956,7 +2956,7 @@
                       (fxsra x max-fx-shift)
                       (fxsra x (fx- n)))
                   (if (fx> n max-fx-shift)
-                      (integer-ash x n)
+                      (if (fx= x 0) 0 (integer-ash x n))
                       (let ([m (fxsll/wraparound x n)])
                         (if (fx= (fxsra m n) x)
                             m
@@ -3115,6 +3115,8 @@
            [(fx= end start) 0]
            [(and (fixnum? n) (fx< end (fx- (fixnum-width) 1)))
             (fxsra (fxand n (fxnot (fxsll -1 end))) start)]
+           [(and (fixnum? n) (fx>= n 0))
+            (fxsra n (fxmin start (fx- (fixnum-width) 1)))]
            [(and (bignum? n) ($bigpositive? n))
             (big-positive-bit-field n start end)]
            [else (generic-bit-field n start end)])]

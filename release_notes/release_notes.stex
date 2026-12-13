@@ -3099,6 +3099,39 @@ in fasl files does not generally make sense.
 %-----------------------------------------------------------------------------
 \section{Bug Fixes}\label{section:bugfixes}
 
+\subsection{Repair \scheme{collect} into the static generation after lowering the maximum generation (10.5.0)}
+
+After \scheme{collect-maximum-generation} was lowered, a collection of
+the new maximum generation into the static generation, as in
+\scheme{(collect 1 'static)} after
+\scheme{(collect-maximum-generation 1)}, left the older generations
+uncollected and did not track references into them from the newly
+static objects. A later collection could then leave a static object
+with a stale reference. Such a collection now moves every nonstatic
+object into the static generation.
+
+\subsection{Repair \scheme{collect} into the static generation with a minimum target (10.5.0)}
+
+A call to \scheme{collect} with the maximum nonstatic generation, a
+minimum target generation other than \scheme{static}, and
+\scheme{static} as the maximum target generation, such as
+\scheme{(collect 4 1 'static)} when \scheme{collect-maximum-generation}
+is 4, moved the objects of the maximum nonstatic generation into a
+generation above it that the collector otherwise never visits, instead
+of into the static generation. A younger object stored into one of
+those objects was not tracked, so a later collection could move it and
+leave the older object with a stale reference. Those objects now go to
+the static generation, since \scheme{static} counts as one more than
+the maximum nonstatic generation.
+
+\subsection{Shifting zero by a large amount (10.5.0)}
+
+\scheme{ash}, \scheme{bitwise-arithmetic-shift}, and
+\scheme{bitwise-arithmetic-shift-left} return \scheme{0} for a zero
+argument without allocating space for a result with the shift's
+size, and \scheme{bitwise-bit-field} on a nonnegative fixnum with a
+large end index does not allocate a mask of that size.
+
 \subsection{Reject reads into immutable buffers (10.5.0)}
 
 \scheme{get-string-n!}, \scheme{get-string-some!},
@@ -3168,6 +3201,12 @@ incorrectly discard code that should run after the conversion.
 The compiler now recognizes that \scheme{create-exception-state} returns
 an exception state. Previously, optimized code could treat the returned
 state as \scheme{(void)}.
+
+\subsection{Preserve empty mutable vectors during type refinement (10.5.0)}
+
+The compiler now retains the empty mutable vector after a successful
+\scheme{mutable-vector?} test. Previously, equality checks on that value
+could be incorrectly folded to false.
 
 \subsection{\scheme{bytevector-uncompress} of large bytevectors}
 

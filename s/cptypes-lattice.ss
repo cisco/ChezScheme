@@ -531,7 +531,7 @@
       [immutable-vector (cons null-immutable-vector-rec
                               (predicate-union null-immutable-vector-rec vector*-pred))]
       [mutable-vector (cons null-mutable-vector-rec
-                            (predicate-union null-immutable-vector-rec vector*-pred))]
+                            (predicate-union null-mutable-vector-rec vector*-pred))]
       [string string-pred]
       [nonempty-string string*-pred]
       [sub-string (cons 'bottom string-pred)]
