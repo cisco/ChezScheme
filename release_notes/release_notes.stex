@@ -3099,6 +3099,17 @@ in fasl files does not generally make sense.
 %-----------------------------------------------------------------------------
 \section{Bug Fixes}\label{section:bugfixes}
 
+\subsection{Repair dirty-card tracking for weak pairs and ephemerons (10.5.0)}
+
+After a collection, the collector could record too old a generation for
+a card of old weak pairs or ephemerons: for a weak pair whose car's
+object was marked in place, when the card's pairs referred to objects
+marked into different generations, and for an ephemeron whose key had
+already been reached when its card was swept. A later collection of the
+younger generation then skipped the card, so the car was neither
+updated when its object moved nor broken when its object was collected,
+and it could refer to memory that had been freed.
+
 \subsection{Repair \scheme{collect} into the static generation after lowering the maximum generation (10.5.0)}
 
 After \scheme{collect-maximum-generation} was lowered, a collection of

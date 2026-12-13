@@ -5739,6 +5739,57 @@ evaluating module init
                      (let ([r (collect 1 'static 'static (list v))])
                        (and (= (length r) 1) (>= (car r) n))))))))
     "#t\n")
+  ;; a dirty card of old weak pairs or ephemerons records the youngest
+  ;; generation their cars refer to, so that a car is updated when a
+  ;; later collection moves its object: with referents marked in place
+  ;; into two generations by one collection, and with an ephemeron's key
+  ;; reached before its card is swept
+  (parameterize ([collect-maximum-generation 4]
+                 [in-place-minimum-generation 2])
+    (with-interrupts-disabled
+      (let* ([n 4000]
+             [strings (lambda (c)
+                        (let ([v (make-vector n)])
+                          (do ([i 0 (fx+ i 1)]) ((fx= i n) v)
+                            (vector-set! v i (make-string 24 c)))))]
+             [pairs (let ([v (make-vector n)])
+                      (do ([i 0 (fx+ i 1)]) ((fx= i n) v)
+                        (vector-set! v i (weak-cons #f i))))])
+        (collect 0 1) (collect 1 2) (collect 2 3) (collect 3 4)
+        (let ([older (strings #\o)])
+          (collect 0 1) (collect 1 2) (collect 2 3)
+          (let ([younger (strings #\y)])
+            (define (referent i) (vector-ref (if (fxeven? i) younger older) i))
+            (collect 0 1) (collect 1 2)
+            (do ([i 0 (fx+ i 1)]) ((fx= i n))
+              (set-car! (vector-ref pairs i) (referent i)))
+            ;; marks the even referents into generation 3, the odd into 4
+            (collect 3 1 4)
+            ;; copies generation 3 into 4
+            (parameterize ([in-place-minimum-generation 4]) (collect 3 4 4))
+            (let loop ([i 0])
+              (or (fx= i n)
+                  (and (eq? (car (vector-ref pairs i)) (referent i))
+                       (loop (fx+ i 1))))))))))
+  (parameterize ([collect-maximum-generation 4])
+    (with-interrupts-disabled
+      (let* ([n 4000]
+             [ephs (let ([v (make-vector n)])
+                     (do ([i 0 (fx+ i 1)]) ((fx= i n) v)
+                       (vector-set! v i (ephemeron-cons #f i))))])
+        (collect 0 1) (collect 1 2) (collect 2 3) (collect 3 4)
+        ;; the keys stay in this frame, so they are reached before the
+        ;; ephemerons' dirty cards are swept
+        (let f ([k0 (make-string 24 #\a)] [k1 (make-string 24 #\b)])
+          (define (key i) (if (fxeven? i) k0 k1))
+          (do ([i 0 (fx+ i 1)]) ((fx= i n))
+            (set-car! (vector-ref ephs i) (key i)))
+          (collect 0 1 1)
+          (collect 1 2 2)
+          (let loop ([i 0])
+            (or (fx= i n)
+                (and (eq? (car (vector-ref ephs i)) (key i))
+                     (loop (fx+ i 1)))))))))
   (parameterize ([collect-maximum-generation 4]
                  [collect-generation-radix 2]
                  [collect-trip-bytes (expt 2 20)]
