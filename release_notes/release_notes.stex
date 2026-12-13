@@ -3099,6 +3099,12 @@ in fasl files does not generally make sense.
 %-----------------------------------------------------------------------------
 \section{Bug Fixes}\label{section:bugfixes}
 
+\subsection{Support three parameters for the tilde-circumflex format directive}
+
+The tilde-circumflex directive of \scheme{format} now accepts three
+numeric parameters and terminates formatting when they are in
+nondecreasing order.
+
 \subsection{Repair \scheme{collect} into the static generation after lowering the maximum generation (10.5.0)}
 
 After \scheme{collect-maximum-generation} was lowered, a collection of
