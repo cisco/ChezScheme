@@ -2637,7 +2637,8 @@ static void resweep_dirty_weak_pairs(thread_gc *tgc) {
                 if (!FIXMEDIATE(p) && (si = MaybeSegInfo(ptr_get_segment(p))) != NULL) {
                   if (si->old_space) {
                     if (new_marked(si, p)) {
-                      youngest = TARGET_GENERATION(si);
+                      IGEN newpg = TARGET_GENERATION(si);
+                      if (newpg < youngest) youngest = newpg;
                     } else if (FORWARDEDP(p, si)) {
                       IGEN newpg;
                       *pp = GET_FWDADDRESS(p);
@@ -2807,10 +2808,15 @@ static IGEN check_dirty_ephemeron(thread_gc *tgc, ptr pe, IGEN youngest) {
   if (!FIXMEDIATE(p) && (si = MaybeSegInfo(ptr_get_segment(p))) != NULL) {
     if (si->old_space) {
       if (SEGMENT_IS_LOCAL(si, p)) {
+        /* the key's generation counts, too, as in check_ephemeron */
         if (new_marked(si, p)) {
+          if ((pg = TARGET_GENERATION(si)) < youngest)
+            youngest = pg;
           relocate_dirty(&INITCDR(pe), youngest);
         } else if (FORWARDEDP(p, si)) {
           INITCAR(pe) = GET_FWDADDRESS(p);
+          if ((pg = TARGET_GENERATION(si)) < youngest)
+            youngest = pg;
           relocate_dirty(&INITCDR(pe), youngest);
         } else {
           /* Not reached, so far; add to pending list */
