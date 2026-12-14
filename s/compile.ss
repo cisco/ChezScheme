@@ -647,6 +647,7 @@
                    [enable-arithmetic-left-associative (enable-arithmetic-left-associative)]
                    [enable-error-source-expression (enable-error-source-expression)]
                    [enable-unsafe-application (enable-unsafe-application)]
+                   [enable-safe-for-space-closures (enable-safe-for-space-closures)]
                    [enable-type-recovery (enable-type-recovery)])
       (emit-header op (constant scheme-version) (constant machine-type))
       (when hostop (emit-header hostop (constant scheme-version) (host-machine-type)))

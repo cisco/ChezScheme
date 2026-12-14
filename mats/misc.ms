@@ -4716,6 +4716,90 @@
           (fx< retained (fxquotient N 2)))))
 )
 
+(mat enable-safe-for-space-closures
+  (boolean? (enable-safe-for-space-closures))
+  (parameterize ([enable-safe-for-space-closures 'yes])
+    (eq? (enable-safe-for-space-closures) #t))
+  (parameterize ([enable-safe-for-space-closures #f])
+    (eq? (enable-safe-for-space-closures) #f))
+  )
+
+(mat closure-free-variable-liveness
+  ;; When `enable-safe-for-space-closures` is #t, a closure's free
+  ;; variable that is not used after a non-tail call should not be
+  ;; retained through the closure during the call. Each
+  ;; test creates a closure with free variables `x` and `y`, where `x`
+  ;; is not used after some call, and checks whether `x` is retained
+  ;; during that call.
+  (or (eq? (current-eval) interpret)
+      (not (enable-safe-for-space-closures))
+      (with-interrupts-disabled
+       (let ()
+         (define wp #f)
+         ;; interrupts are disabled, so `x` is still in generation 0
+         (define (collected?) (collect 0 0) (bwp-object? (car wp)))
+         (define (go mk)
+           (let ([f (black-box
+                     (let ([x (black-box (make-bytevector 10))]
+                           [y (black-box (make-bytevector 10))])
+                       (set! wp (weak-cons x #f))
+                       (mk x y)))])
+             (f)))
+         (and
+          ;; use x, call, use y
+          (go (lambda (x y)
+                (lambda ()
+                  (black-box (bytevector-length x))
+                  (and (collected?) (fx= 10 (bytevector-length y))))))
+          ;; call with x as an argument, use y
+          (go (lambda (x y)
+                (lambda ()
+                  ((black-box (lambda (x) (bytevector-length x))) x)
+                  (and (collected?) (fx= 10 (bytevector-length y))))))
+          ;; call, use x, call, use y: the closure can stay live across the
+          ;; first call, but not the second
+          (go (lambda (x y)
+                (lambda ()
+                  ((black-box void))
+                  (black-box (bytevector-length x))
+                  (and (collected?) (fx= 10 (bytevector-length y))))))
+          ;; call, then use x and y in one branch of an `if`
+          (go (lambda (x y)
+                (lambda ()
+                  ((black-box void))
+                  (if (black-box #t)
+                      (begin
+                        (black-box (bytevector-length x))
+                        (and (collected?) (fx= 10 (bytevector-length y))))
+                      (fx= 10 (bytevector-length y))))))
+          ;; call in a `let` right-hand side
+          (go (lambda (x y)
+                (lambda ()
+                  (let ([z ((black-box values) 10)])
+                    (black-box (bytevector-length x))
+                    (and (collected?) (fx= z (bytevector-length y)))))))
+          ;; y as an argument next to a call in another argument, with no
+          ;; earlier call: y may be read after the call, depending on
+          ;; evaluation order
+          (go (lambda (x y)
+                (lambda ()
+                  (let ([n (bytevector-length x)])
+                    ((black-box (lambda (a b c) (and a (fx= c 10) (fx= 10 (bytevector-length b)))))
+                     (collected?) y n)))))
+          (go (lambda (x y)
+                (lambda ()
+                  (let ([n (bytevector-length x)])
+                    ((black-box (lambda (a b c) (and c (fx= a 10) (fx= 10 (bytevector-length b)))))
+                     n y (collected?))))))
+          ;; only the slow path, which calls first, uses y
+          (go (lambda (x y)
+                (lambda ()
+                  (black-box (bytevector-length x))
+                  (if (black-box #f)
+                      #f
+                      (and (collected?) (fx= 10 (bytevector-length y)))))))))))
+)
+
 (mat pariah
   (error? ; invalid syntax
     (pariah))

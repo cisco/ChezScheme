@@ -357,7 +357,7 @@
 ;; ---------------------------------------------------------------------
 ;; Version and machine types:
 
-(define-constant scheme-version #x0a050002)
+(define-constant scheme-version #x0a050003)
 
 (define-syntax define-machine-types
   (lambda (x)

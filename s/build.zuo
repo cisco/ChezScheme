@@ -21,6 +21,9 @@
    ;; i determines whether inspector-information is generated (t/f)
    'i "f"
 
+   ;; sfs determines whether closures are compiled safe-for-space (t/f)
+   'sfs "f"
+
    ;; cp0 determines the number of cp0 (source optimizer) iterations run
    'cp0 "2"
 
@@ -161,6 +164,10 @@
                                         (hash-keys compiler-compiler-options))
                                  default-options))
 
+  ;; for compiled files that otherwise depend only on their sources,
+  ;; so that they're rebuilt with a new fasl version
+  (define version-t (input-data-target 'version (source-version)))
+
   (define options-t (input-data-target 'options (cons (relevant-config opt default-options)
                                                       compiler-compiler-options)))
 
@@ -250,7 +257,7 @@
     `((run-cp0 (lambda (cp0 x)
                  (do ([i ,(opt 'cp0 'integer) (fx- i 1)] [x x (cp0 x)])
                      ((fx= i 0) x))))
-      (collect-trip-bytes (expt 2 24))
+      (collect-trip-bytes (expt 2 26))
       ;; Adjusting the collect request handler trades space for speed;
       ;; when running pb, though, GC isn't the bottleneck, and there's
       ;; a danger of using too much memory on a 32-bit platform
@@ -277,6 +284,7 @@
       (generate-inspector-information ,(opt 'i))
       (generate-allocation-counts ,(opt 'gac))
       (generate-instruction-counts ,(opt 'gic))
+      (enable-safe-for-space-closures ,(opt 'sfs))
       (when ,asm? (print-gensym 'pretty/suffix))
       (,(string->symbol "#%$enable-pass-timing") ,(opt 'pps))
       (generate-covin-files ,(opt 'c))
@@ -568,9 +576,10 @@
 
        ,(compilation-preamble-target mkgc.so type-srcs
                                      (list cmacros.so priminfo.so primvars.so env.so mkheader.so))
-       [:target ,nanopass.so ,(cons nanopass.ss
-                                    (let ([np-dir (at-source "../nanopass/nanopass")])
-                                      (map (lambda (p) (build-path np-dir p)) (ls np-dir))))
+       [:target ,nanopass.so ,(list* nanopass.ss
+                                     version-t
+                                     (let ([np-dir (at-source "../nanopass/nanopass")])
+                                       (map (lambda (p) (build-path np-dir p)) (ls np-dir))))
                 ,(lambda (path token)
                    (run-scheme path
                                (make-compiler-compile-script nanopass.ss path 'library)

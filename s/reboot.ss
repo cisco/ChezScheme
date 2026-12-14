@@ -343,15 +343,15 @@
 (define-primitive (fxsll/wraparound a b) (fxwraparound (bitwise-arithmetic-shift-left a b)))
 
 (define-primitive (fxpopcount32 x)
-  (let* ([x (- x (bitwise-and (arithmetic-shift x -1) #x55555555))]
-         [x (+ (bitwise-and x #x33333333) (bitwise-and (arithmetic-shift x -2) #x33333333))]
-         [x (bitwise-and (+ x (arithmetic-shift x -4)) #x0f0f0f0f)]
-         [x (+ x (arithmetic-shift x -8) (arithmetic-shift x -16) (arithmetic-shift x -24))])
+  (let* ([x (- x (bitwise-and (bitwise-arithmetic-shift x -1) #x55555555))]
+         [x (+ (bitwise-and x #x33333333) (bitwise-and (bitwise-arithmetic-shift x -2) #x33333333))]
+         [x (bitwise-and (+ x (bitwise-arithmetic-shift x -4)) #x0f0f0f0f)]
+         [x (+ x (bitwise-arithmetic-shift x -8) (bitwise-arithmetic-shift x -16) (bitwise-arithmetic-shift x -24))])
     (bitwise-and x #x3f)))
 
 (define-primitive (fxpopcount x)
   (fx+ (fxpopcount32 (bitwise-and x #xffffffff))
-       (fxpopcount32 (arithmetic-shift x -32))))
+       (fxpopcount32 (bitwise-arithmetic-shift x -32))))
 
 (define-primitive (fxpopcount16 x)
   (fxpopcount32 (bitwise-and x #xffff)))
@@ -425,6 +425,7 @@
 ;; Parameters added since the oldest host verson that we want to support:
 (define-primitive enable-unsafe-application (make-parameter #f))
 (define-primitive enable-unsafe-variable-reference (make-parameter #f))
+(define-primitive enable-safe-for-space-closures (make-parameter #f))
 (define-primitive current-generate-id (make-parameter (lambda (sym) (gensym (symbol->string sym)))))
 (define-primitive enable-type-recovery (make-parameter #f))
 (define-primitive enable-error-source-expression (make-parameter #f))

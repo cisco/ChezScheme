@@ -316,9 +316,13 @@
             (cond
               [(fixnum? st)
                (unless (eq? st empty-tree)
-                 (do ([st (fxbit-field st start end) (fxsrl st 1)] [offset (fx+ offset start) (fx+ offset 1)])
-                     ((fx= st 0))
-                   (when (fxodd? st) (action offset))))]
+                 ; jump directly to each set bit, using popcount on the
+                 ; bits below the lowest set bit to find its index
+                 (let loop ([st (fxbit-field st start end)] [offset (fx+ offset start)])
+                   (unless (fx= st 0)
+                     (let ([i (fxpopcount (fx- (fxlogand st (fx- st)) 1))])
+                       (action (fx+ offset i))
+                       (loop (fxsrl st (fx+ i 1)) (fx+ offset (fx+ i 1)))))))]
               [(eq? st full-tree)
                (do ([start start (fx+ start 1)] [offset offset (fx+ offset 1)])
                    ((fx= start end))
@@ -2241,6 +2245,7 @@
                        c*))]))))
           (define gl* '())
           (define gle* '())
+          (define sfs? (enable-safe-for-space-closures))
           (define-record-type binding
             (fields l x x*)
             (nongenerative)
@@ -2254,15 +2259,214 @@
               (info-lambda-well-known?
                 (uvar-info-lambda
                   (binding-x b)))))
+          ; For safe-for-space: find variables referenced after a potential
+          ; non-tail call (or anything else that might run for an unbounded
+          ; time, such as a loop), so that free variables referenced there can
+          ; be loaded from the closure before the call; that way, the closure
+          ; pointer need not be live across the call, and free variables that
+          ; are not needed after the call are not retained by the closure.
+          ; A reference to a variable whose location is a frob is recorded by
+          ; setting the frob's mark to `epoch`, unless `epoch` is #f; free
+          ; variables of the closure being processed and the closure's own
+          ; names all have frobs as locations. If `after?` is true, `e` is
+          ; treated as following a call, so all references are marked. The
+          ; result is #t if `e` may contain a call.
+          (define find-post-call-refs!
+            (lambda (e epoch after?)
+              (define (mark! x)
+                (when epoch
+                  (let ([loc (uvar-location x)])
+                    (when (frob? loc) (frob-mark-set! loc epoch)))))
+              (define (unordered e0 e* after?)
+                ; `e0` (unless #f) and `e*` are evaluated in an unspecified
+                ; order, so a reference in one is after a call in any other;
+                ; avoids allocation, since this is used for every call
+                (let ([h0 (and e0 (scan e0 after?))])
+                  (let loop ([rest* e*] [n (if h0 1 0)] [call-e (and h0 e0)])
+                    (cond
+                      [(null? rest*)
+                       (unless (or after? (fx= n 0) (not epoch))
+                         ; rescan all, except for the only one with a call
+                         (let ([skip (and (fx= n 1) call-e)])
+                           (when (and e0 (not (eq? e0 skip))) (scan e0 #t))
+                           (for-each (lambda (e) (unless (eq? e skip) (scan e #t))) e*)))
+                       (fx> n 0)]
+                      [(scan (car rest*) after?) (loop (cdr rest*) (fx+ n 1) (car rest*))]
+                      [else (loop (cdr rest*) n call-e)]))))
+              (define (scan e after?)
+                (nanopass-case (L6 Expr) e
+                  [,x (when after? (mark! x)) #f]
+                  [(quote ,d) #f]
+                  [,pr #f]
+                  [(call ,info ,mdcl ,e0 ,e1 ...)
+                   (let ([h (unordered e0 e1 after?)])
+                     (or h
+                         (nanopass-case (L6 Expr) e0
+                           [,pr (not (all-set? (prim-mask discard) (primref-flags pr)))]
+                           [else #t])))]
+                  [(if ,e0 ,e1 ,e2)
+                   (let* ([h0 (scan e0 after?)]
+                          [after? (or after? h0)]
+                          [h1 (scan e1 after?)]
+                          [h2 (scan e2 after?)])
+                     (or h0 h1 h2))]
+                  [(seq ,e0 ,e1)
+                   (let ([h0 (scan e0 after?)])
+                     (or (scan e1 (or after? h0)) h0))]
+                  [(let ([,x* ,e*] ...) ,body)
+                   (let ([h (unordered #f e* after?)])
+                     (or (scan body (or after? h)) h))]
+                  [(closures ([,x* (,x** ...) ,le*] ...) ,body)
+                   (when after? (for-each (lambda (x*) (for-each mark! x*)) x**))
+                   (scan body after?)]
+                  [(loop ,x (,x* ...) ,body) (scan body #t) #t]
+                  [(mvcall ,info ,e1 ,e2) (unordered e1 (list e2) after?) #t]
+                  [(mvlet ,e ((,x** ...) ,interface* ,body*) ...)
+                   (scan e after?)
+                   (for-each (lambda (body) (scan body #t)) body*)
+                   #t]
+                  [(foreign-call ,info ,e ,e* ...) (unordered e e* after?) #t]
+                  [(label ,l ,body) (scan body after?)]
+                  [(attachment-set ,aop ,e?) (if e? (scan e? after?) #f)]
+                  [(attachment-get ,reified ,e?) (if e? (scan e? after?) #f)]
+                  [(attachment-consume ,reified ,e?) (if e? (scan e? after?) #f)]
+                  [(continuation-get) #f]
+                  [(profile ,src) #f]
+                  [(pariah) #f]
+                  [(fcallable ,info) #f]
+                  [(continuation-set ,cop ,e1 ,e2) (unordered e1 (list e2) after?) #t]
+                  [else #t]))
+              (scan e after?)))
+          (define epoch-counter 0)
+          (define (new-epoch!)
+            (set! epoch-counter (fx+ epoch-counter 1))
+            epoch-counter)
+          (define (marked? x epoch) (eqv? (frob-mark (uvar-location x)) epoch))
+          ; maps a `(let () e)` marker created by `place-loads` to the
+          ; free variables to load from the closure at that point, each
+          ; as (x . mcp-offset-expr)
+          (define load-placements (make-eq-hashtable))
+          ; Places loads of free variables from the closure (all of them
+          ; in `all-load*`, each as (x . mcp-offset-expr)) into `e` so that
+          ; the closure pointer is not live across a call unless everything
+          ; that the closure retains may be needed after the call. A load is
+          ; moved as far into `e` as possible, so that a path with no call
+          ; does not perform the load. Moving past a call is allowed when the
+          ; continuation mentions all of the closure's free variables or the
+          ; closure itself (whose names are `self*`); in that case, the
+          ; closure pointer is kept live across the call.
+          (define place-loads
+            (lambda (e all-load* self*)
+              ; descending through nested `if`s and `let`s involves a scan of
+              ; each subexpression, so limit the number of steps to avoid
+              ; quadratic behavior; stopping early is always safe
+              (define fuel 64)
+              (define call-table (make-eq-hashtable))
+              (define (call? e)
+                (let ([a (eq-hashtable-cell call-table e '?)])
+                  (when (eq? (cdr a) '?)
+                    (set-cdr! a (find-post-call-refs! e #f #f)))
+                  (cdr a)))
+              (define (mention! e epoch) (find-post-call-refs! e epoch #t))
+              (define (mentioned e*)
+                (let ([epoch (new-epoch!)])
+                  (for-each (lambda (e) (mention! e epoch)) e*)
+                  epoch))
+              (define (only-mentioned load* e)
+                (let ([epoch (mentioned (list e))])
+                  (filter (lambda (p) (marked? (car p) epoch)) load*)))
+              (define (complete? epoch)
+                ; does `epoch` mark everything retained by the closure?
+                (or (ormap (lambda (x) (marked? x epoch)) self*)
+                    (andmap (lambda (p) (marked? (car p) epoch)) all-load*)))
+              (define (keep-closure? e*) (complete? (mentioned e*)))
+              (with-output-language (L6 Expr)
+                (define (flatten-seq e)
+                  (nanopass-case (L6 Expr) e
+                    [(seq ,e0 ,e1) (append (flatten-seq e0) (flatten-seq e1))]
+                    [else (list e)]))
+                (define (build-seq e*)
+                  (fold-left (lambda (e0 e1) `(seq ,e0 ,e1)) (car e*) (cdr e*)))
+                (define (stop-at e load*)
+                  ; load only variables that are referenced after a call in `e`
+                  (let ([load* (let ([epoch (new-epoch!)])
+                                 (find-post-call-refs! e epoch #f)
+                                 (filter (lambda (p) (marked? (car p) epoch)) load*))])
+                    (if (null? load*)
+                        e
+                        (let ([m `(let () ,e)])
+                          (hashtable-set! load-placements m load*)
+                          m))))
+                (let place ([e e] [load* all-load*])
+                  (define (stop) (stop-at e load*))
+                  (cond
+                    [(null? load*) e]
+                    [(fx= fuel 0) (stop)]
+                    [else
+                     (set! fuel (fx- fuel 1))
+                     (nanopass-case (L6 Expr) e
+                       [(if ,e0 ,e1 ,e2)
+                        (cond
+                          [(or (and (not (call? e0)) load*)
+                               (and (keep-closure? (list e1 e2)) all-load*))
+                           => (lambda (load*)
+                                ; `fuel` is shared, so process branches in a fixed
+                                ; order to keep the result deterministic
+                                (let* ([e1 (place e1 (only-mentioned load* e1))]
+                                       [e2 (place e2 (only-mentioned load* e2))])
+                                  `(if ,e0 ,e1 ,e2)))]
+                          [else (stop)])]
+                       [(seq ,e0 ,e1)
+                        ; walk the flattened sequence; the closure can stay live
+                        ; across a call in element i if elements after i mention
+                        ; everything the closure retains
+                        (let* ([e* (flatten-seq e)]
+                               [n (length e*)]
+                               [v (list->vector e*)]
+                               ; last-complete = largest j such that elements j...
+                               ; mention everything, or -1 if none
+                               [last-complete
+                                (let ([epoch (new-epoch!)])
+                                  (let loop ([j (fx- n 1)])
+                                    (cond
+                                      [(fx< j 0) -1]
+                                      [else
+                                       (mention! (vector-ref v j) epoch)
+                                       (if (complete? epoch) j (loop (fx- j 1)))])))])
+                          (let loop ([i 0] [crossed? #f])
+                            (cond
+                              [(fx= i (fx- n 1))
+                               (build-seq
+                                 (append (list-head e* i)
+                                   (list (place (vector-ref v i)
+                                           (only-mentioned (if crossed? all-load* load*) (vector-ref v i))))))]
+                              [(not (call? (vector-ref v i))) (loop (fx+ i 1) crossed?)]
+                              [(fx<= (fx+ i 1) last-complete) (loop (fx+ i 1) #t)]
+                              [(fx= i 0) (stop)]
+                              [else
+                               (build-seq
+                                 (append (list-head e* i)
+                                   (list (stop-at (build-seq (list-tail e* i))
+                                           (if crossed? all-load* load*)))))])))]
+                       [(let ([,x* ,e*] ...) ,body)
+                        (cond
+                          [(not (ormap call? e*))
+                           `(let ([,x* ,e*] ...) ,(place body (only-mentioned load* body)))]
+                          [(keep-closure? (list body))
+                           `(let ([,x* ,e*] ...) ,(place body (only-mentioned all-load* body)))]
+                          [else (stop)])]
+                       [(label ,l ,body) `(label ,l ,(place body load*))]
+                       [else (stop)])])))))
           (define-record-type frob
-            (fields name (mutable expr) (mutable seen frob-seen? frob-seen!))
+            ; mark is used by find-post-call-refs!
+            (fields name (mutable expr) (mutable seen frob-seen? frob-seen!) (mutable mark))
             (nongenerative)
             (sealed #t)
             (protocol
               (lambda (new)
                 (case-lambda
-                  [(name expr) (new name expr #f)]
-                  [(name expr seen) (new name expr seen)]))))
+                  [(name expr) (new name expr #f #f)]
+                  [(name expr seen) (new name expr seen #f)]))))
           (define-record-type closure
             (nongenerative)
             (sealed #t)
@@ -2372,20 +2576,45 @@
                        (frob-expr-set! frob loc)
                        v)))]))
             (define with-locations
-              (lambda (type free* mcp body index bank)
+              (lambda (type free* mcp body index bank self*)
                 (case type
                   [(singleton) (with-frob-location (car free*) mcp (Expr body index bank))]
-                  [(pair)
-                   (with-frob-location (car free*) (add-ref-counter (%mref ,mcp ,(constant pair-car-disp)))
-                     (with-frob-location (cadr free*) (add-ref-counter (%mref ,mcp ,(constant pair-cdr-disp)))
-                       (Expr body index bank)))]
                   [else
-                    (safe-assert (memq type '(vector closure)))
-                    (let f ([free* free*] [i (if (eq? type 'vector) (constant vector-data-disp) (constant closure-data-disp))])
-                      (if (null? free*)
-                          (Expr body index bank)
-                          (with-frob-location (car free*) (add-ref-counter (%mref ,mcp ,i))
-                            (f (cdr free*) (fx+ i (constant ptr-bytes))))))])))))
+                    (safe-assert (memq type '(pair vector closure)))
+                    ; in safe-for-space mode, free variables referenced after a
+                    ; non-tail call are loaded before the call, so that mcp does
+                    ; not stay live across it (unless everything in the closure
+                    ; may be needed later)
+                    (let ([epoch (and sfs? (new-epoch!))])
+                      (when epoch (find-post-call-refs! body epoch #f))
+                      (let f ([free* free*]
+                              [i (case type
+                                   [(pair) (constant pair-car-disp)]
+                                   [(vector) (constant vector-data-disp)]
+                                   [else (constant closure-data-disp)])]
+                              [load* '()]
+                              [any-post? #f])
+                        (if (null? free*)
+                            (Expr (if any-post?
+                                      (place-loads body (reverse load*) self*)
+                                      body)
+                                  index bank)
+                            (let ([x (car free*)]
+                                  [ref (add-ref-counter (%mref ,mcp ,i))]
+                                  [i (if (eq? type 'pair) (constant pair-cdr-disp) (fx+ i (constant ptr-bytes)))])
+                              (with-frob-location x ref
+                                (f (cdr free*) i
+                                  (cons (cons x ref) load*)
+                                  (or any-post? (and epoch (marked? x epoch)))))))))])))
+            (define with-loads
+              ; used for a `(let () body)` marker from place-loads
+              (lambda (load* body index bank)
+                (let f ([load* load*] [t* '()] [e* '()])
+                  (if (null? load*)
+                      `(let ([,(reverse t*) ,(reverse e*)] ...) ,(Expr body index bank))
+                      (let ([x (caar load*)] [t (make-tmp-like (caar load*))])
+                        (with-frob-location x t
+                          (f (cdr load*) (cons t t*) (cons (cdar load*) e*))))))))))
         (CaseLambdaExpr : CaseLambdaExpr (ir index c bank) -> CaseLambdaExpr ()
           [(case-lambda ,info ,cl* ...)
            (info-lambda-fv*-set! info (closure-free* c))
@@ -2405,8 +2634,10 @@
                          (if (eq? type 'borrowed)
                              (with-frob-location (closure-borrowed-name c) mcp
                                (let ([free* (closure-free* c)])
-                                 (with-locations (if (fx= (length free*) 2) 'pair 'vector) free* mcp body index bank)))
-                             (with-locations type (closure-free* c) mcp body index bank)))))))])
+                                 (with-locations (if (fx= (length free*) 2) 'pair 'vector) free* mcp body index bank
+                                   (list (closure-name c) (closure-borrowed-name c)))))
+                             (with-locations type (closure-free* c) mcp body index bank
+                               (list (closure-name c)))))))))])
         (Expr : Expr (ir index bank) -> Expr ()
           [(closures ([,x* (,x** ...) ,le*] ...) ,body)
            (with-offsets index x*
@@ -2550,9 +2781,14 @@
              (set! gl* (cons label gl*))
              (set! gle* (cons (in-context CaseLambdaExpr `(fcallable ,info ,label)) gle*))
              `(label-ref ,label 0))]
-          [(let ([,x* ,[e*]] ...) ,body)
-           (with-offsets index x*
-             `(let ([,x* ,e*] ...) ,(Expr body index bank)))]
+          [(let ([,x* ,e*] ...) ,body)
+           (cond
+             [(and (null? x*) (hashtable-ref load-placements ir #f))
+              => (lambda (load*) (with-loads load* body index bank))]
+             [else
+              (let ([e* (map (lambda (e) (Expr e index bank)) e*)])
+                (with-offsets index x*
+                  `(let ([,x* ,e*] ...) ,(Expr body index bank))))])]
           [(mvlet ,[e] ((,x** ...) ,interface* ,body*) ...)
            (let f ([var** x**] [body* body*] [rbody* '()])
              (if (null? var**)

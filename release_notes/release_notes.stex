@@ -122,6 +122,14 @@ Online versions of both books can be found at
 %-----------------------------------------------------------------------------
 \section{Functionality Changes}\label{section:functionality}
 
+\subsection{Safe-for-space closures (10.5.0)}
+
+When the new \scheme{enable-safe-for-space-closures} parameter is set
+to \scheme{#t}, the compiler arranges for a procedure not to retain
+values through its closure across a non-tail call when the values
+are not needed after the call. Since this mode can change the time
+complexity of a procedure call, it is not enabled by default.
+
 \subsection{Type recovery repairs (10.5.0)}
 
 The compiler avoids transforming an expression like \scheme{(even? x)},

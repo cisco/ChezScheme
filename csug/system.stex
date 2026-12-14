@@ -2882,6 +2882,26 @@ a value), even when the value of \scheme{optimize-level} is less than
 
 %----------------------------------------------------------------------------
 \entryheader
+\formdef{enable-safe-for-space-closures}{\categorythreadparameter}{enable-safe-for-space-closures}
+\listlibraries
+\endentryheader
+
+This parameter controls whether procedures are compiled so that a
+value captured in a procedure's closure is not retained by the
+closure during a non-tail call when the value is not needed after
+the call. The default is \scheme{#f}.
+
+When this parameter is \scheme{#t}, a procedure body that refers to a
+closure-captured variable after a non-tail call may copy the
+variable's value out of the closure before the call, so that the
+closure itself need not be retained during the call. That
+transformation is needed for the procedure to be safe for space, but
+it can make a procedure call take time proportional to the number of
+variables that the procedure's closure captures, where a call would
+otherwise take constant time.
+
+%----------------------------------------------------------------------------
+\entryheader
 \formdef{generate-wpo-files}{\categorythreadparameter}{generate-wpo-files}
 \listlibraries
 \endentryheader

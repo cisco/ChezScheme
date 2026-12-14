@@ -129,6 +129,9 @@
    ;; ecpf determines whether the compiler checks prelex flags
    'ecpf "f"
 
+   ;; sfs determines whether closures are compiled in safe-for-space mode
+   'sfs "f"
+
    ;; c determines whether mat coverage (.covout) files are created
    'c "f"))
 
@@ -159,8 +162,8 @@
   (list
    (hash 'o "0" 'eoc "f" 'name "simple")
    (hash 'o "3" 'eoc "f" 'name "simple")
-   (hash 'o "0" 'cp0 "t" 'cl "3" 'name "cl3")
-   (hash 'o "3" 'cp0 "t" 'cl "3" 'name "cl3")
+   (hash 'o "0" 'cp0 "t" 'cl "3" 'sfs "t" 'name "cl3-sfs")
+   (hash 'o "3" 'cp0 "t" 'cl "3" 'sfs "t" 'name "cl3-sfs")
    (hash 'o "0" 'spi "t" 'rmg "2" 'p "t" 'name "spi-rmg")
    (hash 'o "3" 'spi "t" 'rmg "2" 'p "t" 'name "spi-rmg")
    (hash 'o "0" 'eval "interpret" 'cl "6" 'name "cl6")
@@ -179,12 +182,12 @@
             (hash-set c 'o "3")))
     (list
      (hash 'spi "t" 'cp0 "f" 'name "spi")
-     (hash 'spi "f" 'cp0 "f" 'cl "9" 'ctb "(/ (collect-trip-bytes) 64)" 'hci "503" 'name "ctb")
+     (hash 'spi "f" 'cp0 "f" 'cl "9" 'ctb "(/ (collect-trip-bytes) 64)" 'hci "503" 'sfs "t" 'name "ctb-sfs")
      (hash 'spi "t" 'cp0 "f" 'cis "t" 'cmg "1" 'name "cis")
      (hash 'spi "f" 'cp0 "f" 'cis "t" 'cmg "6" 'hci "101" 'name "hci-cis")
      (hash 'spi "t" 'cp0 "t" 'ctb "(/ (collect-trip-bytes) 64)" 'cgr "6" 'name "ctb-cgr")
      (hash 'spi "t" 'cp0 "f" 'p "t" 'eoc "f" 'hci "101" 'name "hci-p")
-     (hash 'spi "f" 'cp0 "t" 'cl "9" 'p "t" 'hci "101" 'name "hci-cl-p")
+     (hash 'spi "f" 'cp0 "t" 'cl "9" 'p "t" 'hci "101" 'sfs "t" 'name "hci-cl-p-sfs")
      (hash 'eval "interpret" 'spi "f" 'cp0 "f" 'name "spi")
      (hash 'eval "interpret" 'spi "f" 'cp0 "t" 'name "spi-cp0")
      (hash 'eval "interpret" 'spi "t" 'cp0 "f" 'ctb "(/ (collect-trip-bytes) 64)" 'hci "503" 'name "spi-ctb")
@@ -385,6 +388,7 @@
       (,(string->symbol "#%$suppress-primitive-inlining") ,(opt 'spi))
       (heap-check-interval ,(opt 'hci 'integer))
       (,(string->symbol "#%$enable-check-prelex-flags") ,(opt 'ecpf))
+      (enable-safe-for-space-closures ,(opt 'sfs))
       (compile-profile ,(opt 'p))
       (collect-notify ,(opt 'cn))
       (collect-trip-bytes (or ,(opt 'ctb 's-exp) (collect-trip-bytes)))
@@ -534,7 +538,7 @@
                            (not (equal? v (hash-ref default-options key))))
                       (~a " " key "=" v)
                       "")))
-              '(spi hci ecpf cp0 cis p eval ctb cgr cmg eoc cl rmg)))
+              '(spi hci ecpf cp0 cis p eval ctb cgr cmg eoc cl rmg sfs)))
         (if name?
             (~a " " (hash-ref options 'name))
             "")
