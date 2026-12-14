@@ -3622,6 +3622,47 @@
       (rw? #\x2028)))
 )
 
+(mat utf-8-invalid-sequence-position
+  ; Restoring the position after A should yield one replacement character.
+  (let ([ip (open-bytevector-input-port
+              #vu8(#x41                ; A
+                   #xf4 #x90 #x80 #x81 ; U+110001, outside the Unicode range
+                   #x42)               ; B
+              (make-transcoder (utf-8-codec) (eol-style none) (error-handling-mode replace)))])
+    (and (eqv? (get-char ip) #\A)
+         (let ([pos (port-position ip)])
+           (and (eqv? pos 1)
+                (equal? (get-string-all ip) "\xfffd;B")
+                (begin
+                  (set-port-position! ip pos)
+                  (equal? (get-string-all ip) "\xfffd;B"))))))
+
+  ; Skipping the invalid sequence should put C at byte offset 6.
+  (let ([ip (open-bytevector-input-port
+              #vu8(#x41 #x42           ; A, B
+                   #xf4 #x90 #x80 #x81 ; invalid four-byte sequence
+                   #x43)               ; C
+              (make-transcoder (utf-8-codec) (eol-style none) (error-handling-mode ignore)))])
+    (and (eqv? (get-char ip) #\A)
+         (eqv? (port-position ip) 1)
+         (eqv? (get-char ip) #\B)
+         (eqv? (port-position ip) 6)
+         (eqv? (get-char ip) #\C)))
+
+  ; The exception should report all four bytes and leave B as the next character.
+  (let ([ip (open-bytevector-input-port
+              #vu8(#x41                ; A
+                   #xf4 #x90 #x80 #x81 ; invalid four-byte sequence
+                   #x42)               ; B
+              (make-transcoder (utf-8-codec) (eol-style none) (error-handling-mode raise)))])
+    (and (guard (c [(i/o-decoding-error? c)
+                    (equal? (condition-irritants c) '(#xf4 ("#x90" "#x80" "#x81")))])
+           (get-char ip)
+           #f)
+         (eqv? (port-position ip) 5)
+         (eqv? (get-char ip) #\B)))
+)
+
 (mat utf-16-codec
   (parameters
    [transcoded-port-buffer-size 1 (transcoded-port-buffer-size)]

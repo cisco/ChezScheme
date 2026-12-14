@@ -3277,6 +3277,12 @@ and the destination is immutable. Previously, these procedures could
 modify an immutable string or bytevector. A zero-count read still
 returns zero.
 
+\subsection{Repair port positions after invalid UTF-8 input (10.5.0)}
+
+UTF-8 transcoders now account for all four bytes of an invalid
+four-byte encoding when computing port positions. A decoding
+exception now reports all four bytes of the encoding.
+
 \subsection{Preserve fixnum vectors during vfasl conversion (10.5.0)}
 
 \scheme{vfasl-convert-file} now writes the correct length for fixnum
