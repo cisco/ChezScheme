@@ -403,6 +403,8 @@
 (mat exception-state
   (#%$record? (current-exception-state))
   (not (record? (current-exception-state)))
+  (not (eq? (create-exception-state) (void)))
+  (not (eq? (create-exception-state raise) (void)))
   (eq?
     (call/cc
       (lambda (k)

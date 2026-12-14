@@ -1289,7 +1289,7 @@
   (cost-center-name [sig [(cost-center) -> (maybe-symbol)]] [flags pure mifoldable])
   (cost-center-time [sig [(cost-center) -> (time)]] [flags mifoldable discard true])
   (cpu-time [sig [() -> (uint)]] [flags unrestricted alloc])
-  (create-exception-state [sig [() (procedure) -> (void)]] [flags alloc])
+  (create-exception-state [sig [() (procedure) -> (exception-state)]] [flags alloc])
   (current-continuation-marks [sig [() -> (continuation-marks)]] [flags alloc])
   (current-memory-bytes [sig [() -> (uint)]] [flags alloc])
   (date-and-time [sig [() (date) -> (string)]] [flags unrestricted alloc])

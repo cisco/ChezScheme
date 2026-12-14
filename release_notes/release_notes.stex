@@ -3196,6 +3196,12 @@ The compiler now recognizes that \scheme{bytevector->uint-list} and
 Previously, when the compiler knew the bytevector was empty, it could
 incorrectly discard code that should run after the conversion.
 
+\subsection{Repair the compiler result type of \scheme{create-exception-state} (10.5.0)}
+
+The compiler now recognizes that \scheme{create-exception-state} returns
+an exception state. Previously, optimized code could treat the returned
+state as \scheme{(void)}.
+
 \subsection{Preserve empty mutable vectors during type refinement (10.5.0)}
 
 The compiler now retains the empty mutable vector after a successful
