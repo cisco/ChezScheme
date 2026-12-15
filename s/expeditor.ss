@@ -519,6 +519,7 @@
          move-eoe
          move-eol
          move-left
+         move-left-cols
          move-right
          move-up
          only-whitespace-left?
@@ -799,6 +800,18 @@
             (if (fx> w 0)
                 c
                 (f c))))))
+
+  (define (next-base-col str col)
+   ; returns the column after the char at col and the zero-width chars that
+   ; follow it, or (string-length str)
+    (define len (string-length str))
+    (let f ([c (fx+ col 1)])
+      (if (fx= c len)
+          len
+          (let ([w (char-width (string-ref str c))])
+            (if (fx> w 0)
+                c
+                (f (fx+ c 1)))))))
 
   (module (display-rest/goto)
     (define (display-rest-of-line ee entry row col clear?)
@@ -1179,15 +1192,32 @@
         (fxmin (entry-col entry)
                (string-length (lns->str (entry-lns entry) new-row))))))
 
-  (defopt (move-left ee entry [n 1])
+ ; move n logical columns
+  (define (move-left-cols ee entry n)
     (let ([new-col (fx- (entry-col entry) n)])
       (assert* (fx>= new-col 0))
       (goto-backward ee entry (entry-row entry) new-col)))
 
-  (defopt (move-right ee entry [n 1])
+  (define (move-right-cols ee entry n)
     (let ([new-col (fx+ (entry-col entry) n)])
       (assert* (fx<= new-col (string-length (lns->str (entry-lns entry) (entry-row entry)))))
       (goto-forward ee entry (entry-row entry) new-col)))
+
+ ; move one character and the zero-width characters that follow it
+  (define (move-left ee entry)
+    (move-left-cols ee entry
+      (fx- (entry-col entry)
+           (or (previous-base-col
+                 (lns->str (entry-lns entry) (entry-row entry))
+                 (entry-col entry))
+               0))))
+
+  (define (move-right ee entry)
+    (move-right-cols ee entry
+      (fx- (next-base-col
+             (lns->str (entry-lns entry) (entry-row entry))
+             (entry-col entry))
+           (entry-col entry))))
 
   (define (page-down ee entry)
     (let* ([last-row (fx- (length (entry-lns entry)) 1)]
@@ -1235,12 +1265,12 @@
                     (f (fx+ r 1))))))))
 
   (define (move-eol ee entry)
-    (move-right ee entry
+    (move-right-cols ee entry
       (fx- (string-length (lns->str (entry-lns entry) (entry-row entry)))
            (entry-col entry))))
 
   (define (move-bol ee entry)
-    (move-left ee entry (entry-col entry)))
+    (move-left-cols ee entry (entry-col entry)))
 
   (define (move-eoe ee entry)
     (let ([lns (entry-lns entry)])
@@ -1250,8 +1280,8 @@
   (define (move-to-col-pos ee entry new-col)
     (let ([col (entry-col entry)])
       (if (fx< new-col col)
-          (move-left ee entry (fx- col new-col))
-          (move-right ee entry (fx- new-col col)))))
+          (move-left-cols ee entry (fx- col new-col))
+          (move-right-cols ee entry (fx- new-col col)))))
 
   (define (adjust-mark/delete ee entry r1 c1 r2 c2)
     (let ([mark (entry-mark entry)])
@@ -1312,7 +1342,8 @@
   (define (delete-char ee entry)
     (assert* (not (end-of-line? ee entry)))
     (let ([row (entry-row entry)] [col (entry-col entry)])
-      (delete-forward ee entry row (fx+ col 1))))
+      (delete-forward ee entry row
+        (next-base-col (lns->str (entry-lns entry) row) col))))
 
   (define (delete-to-eol ee entry)
     (let ([row (entry-row entry)])
@@ -1504,7 +1535,7 @@
 
   (define (correct&flash-matching-delimiter ee entry)
     (define (expected left) (if (eqv? left lbchar) rbchar rpchar))
-    (move-left ee entry 1) ; move over delim
+    (move-left-cols ee entry 1) ; move over delim
     (let ([lns (entry-lns entry)])
       (let* ([row (entry-row entry)]
              [col (entry-col entry)]
@@ -1530,7 +1561,7 @@
                      (ee-write-char cexp)
                      (move-cursor-left 1)))
                  (when (ee-flash-parens) (flash ee entry mpos)))]))))
-    (move-right ee entry 1))
+    (move-right-cols ee entry 1))
 
   (define (find-matching-delimiter ee entry)
     (let ([row (entry-row entry)]
@@ -2281,7 +2312,7 @@
           (beep "id-completion: no completion found")
           (let ([suffix (car (eestate-last-suffix* ee))])
             (let ([n (string-length suffix)])
-              (move-left ee entry n)
+              (move-left-cols ee entry n)
               (delete-forward ee entry (entry-row entry) (fx+ (entry-col entry) n)))
             (complete ee entry
               (append (cdr (eestate-last-suffix* ee)) (list suffix)))))))
