@@ -64,6 +64,19 @@
        (with-implicit (k quasiquote)
          #'`(inline ,null-info ,(%primitive name) e ...))])))
 
+;; Decrements the trap counter and, when it runs out, runs the given
+;; effects (in a pariah branch) to handle events
+(define-syntax %trap-check
+  (lambda (x)
+    (syntax-case x ()
+      [(k e ...)
+       (with-implicit (k quasiquote %inline ref-reg %seq)
+         #'`(seq
+              (set! ,(ref-reg %trap) ,(%inline -/eq ,(ref-reg %trap) (immediate 1)))
+              (if (inline ,(make-info-condition-code 'eq? #f #t) ,%condition-code)
+                  ,(%seq (pariah) e ...)
+                  (nop))))])))
+
 (define-syntax %lea
   (lambda (x)
     (syntax-case x ()
