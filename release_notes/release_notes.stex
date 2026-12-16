@@ -3107,6 +3107,15 @@ in fasl files does not generally make sense.
 %-----------------------------------------------------------------------------
 \section{Bug Fixes}\label{section:bugfixes}
 
+\subsection{Preserve identity of self-referencing procedures in vfasl files (10.5.0)}
+
+In a file created by \scheme{vfasl-convert-file}, a procedure with no
+free variables whose code refers to the procedure itself, directly or
+through another such procedure, was written more than once. After the
+file was loaded, the value of a variable bound to the procedure could be
+different in the sense of \scheme{eq?} from the procedure's own
+references to itself.
+
 \subsection{Repair dirty-card tracking for weak pairs and ephemerons (10.5.0)}
 
 After a collection, the collector could record too old a generation for

@@ -805,13 +805,15 @@
                   (loop addr (cdr pad-ty*) (cdr fld*)))))
             new-p))])]
     [(closure offset c)
-     (let* ([c-v (copy c vfi)]
-            [new-p (find-room 'closure vfi
-                              (constant vspace-closure)
-                              (constant header-size-closure)
-                              (constant type-closure))])
+     ;; register the closure before copying its code, since relocations in
+     ;; the code can refer back to the closure
+     (let ([new-p (find-room 'closure vfi
+                             (constant vspace-closure)
+                             (constant header-size-closure)
+                             (constant type-closure))])
        (graph! v new-p vfi)
-       (set-ptr!/no-record new-p (constant closure-code-disp) (vptr+ c-v offset) vfi)
+       (let ([c-v (copy c vfi)])
+         (set-ptr!/no-record new-p (constant closure-code-disp) (vptr+ c-v offset) vfi))
        new-p)]
     [(code flags free name arity-mask info pinfo* bytes m vreloc)
      (let* ([len (bytevector-length bytes)]
