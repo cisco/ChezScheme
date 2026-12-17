@@ -1829,20 +1829,93 @@
                                  (and (exact? x) (exact? y))
                                  (or (inexact? x) (inexact? y)))
                              (g (+ j 1)))))))))
-    (let ([sb* (foreign-procedure
-		"(cs)mul" (scheme-object scheme-object) scheme-object)])
-      ;; (expt 2 100000) is big enough that all multiplication algorithms
-      ;; are exercised
-      ;; we add a power of 3 so that the number isn't too simple
-      (eqv? (sb* (+ 1 (expt 3 50) (expt 2 100000))
-		 3)
-	    (* (+ 1 (expt 3 50) (expt 2 100000))
-	       3)))
+
+    (begin
+      (define $same-as-sb?
+        (let ([sb* (foreign-procedure "(cs)mul" (scheme-object scheme-object) scheme-object)])
+          (lambda (mul x y) (eqv? (mul x y) (sb* x y)))))
+      #t)
+
+    ($same-as-sb? * (+ 1 (expt 3 50) (expt 2 100000)) 3)
+
+    ;; karatsuba
+    ;; both operands under 30 bigits: sb
+    ($same-as-sb? #%$karatsuba (+ (expt 2 100) 1) (- (expt 3 100) 2))
+    ;; 50 and 44 bigits: split in two
+    ($same-as-sb? #%$karatsuba (- (expt 3 1000) 1) (+ (expt 7 500) 3))
+    ;; a fixnum operand
+    ($same-as-sb? #%$karatsuba 7 (- (expt 3 1000) 1))
+    ($same-as-sb? #%$karatsuba (- (expt 3 1000) 1) 7)
+    ;; one short operand, so its high half is 0
+    ($same-as-sb? #%$karatsuba (+ (expt 2 100) 1) (- (expt 3 1000) 1))
+    ;; negative operands
+    ($same-as-sb? #%$karatsuba (- 1 (expt 3 1000)) (+ (expt 7 500) 3))
+    ($same-as-sb? #%$karatsuba (- 1 (expt 3 1000)) (- -3 (expt 7 500)))
+    ;; all-ones operands: every bit next to a split point is set
+    ($same-as-sb? #%$karatsuba (- (expt 2 1500) 1) (- (expt 2 1400) 1))
+    ;; 40-bigit operands split at 20 bigits (640 bits), written as
+    ;; hi * 2^640 + lo with either hi > lo or hi < lo, for each way the
+    ;; middle product's operands are ordered
+    ($same-as-sb? #%$karatsuba
+                 (+ (* (- (expt 2 640) 1) (expt 2 640)) 1)             ; hi > lo
+                 (+ (* (- (expt 2 640) 1) (expt 2 640)) 1))            ; hi > lo
+    ($same-as-sb? #%$karatsuba
+                 (+ (* (- (expt 2 640) 1) (expt 2 640)) 1)             ; hi > lo
+                 (+ (* (expt 2 608) (expt 2 640)) (- (expt 2 640) 1))) ; hi < lo
+    ($same-as-sb? #%$karatsuba
+                 (+ (* (expt 2 608) (expt 2 640)) (- (expt 2 640) 1))  ; hi < lo
+                 (+ (* (- (expt 2 640) 1) (expt 2 640)) 1))            ; hi > lo
+    ($same-as-sb? #%$karatsuba
+                 (+ (* (expt 2 608) (expt 2 640)) (- (expt 2 640) 1))  ; hi < lo
+                 (+ (* (expt 2 608) (expt 2 640)) (- (expt 2 640) 1))) ; hi < lo
+
+    ;; toom3
+    ;; both operands under 32 bigits: schoolbook
+    ($same-as-sb? #%$toom3 (+ (expt 2 100) 1) (- (expt 3 100) 2))
+    ;; both under 100 bigits: Karatsuba
+    ($same-as-sb? #%$toom3 (- (expt 3 1000) 1) (+ (expt 7 500) 3))
+    ;; 149 and 176 bigits: split in three
+    ($same-as-sb? #%$toom3 (- (expt 3 3000) 1) (+ (expt 7 2000) 3))
+    ;; a fixnum operand
+    ($same-as-sb? #%$toom3 7 (- (expt 3 3000) 1))
+    ($same-as-sb? #%$toom3 (- (expt 3 3000) 1) 7)
+    ;; one short operand, so its upper parts are 0
+    ($same-as-sb? #%$toom3 (+ (expt 2 100) 1) (- (expt 3 3000) 1))
+    ($same-as-sb? #%$toom3 (- (expt 3 1000) 1) (+ (expt 7 2000) 3))
+    ;; negative operands
+    ($same-as-sb? #%$toom3 (- 1 (expt 3 3000)) (+ (expt 7 2000) 3))
+    ($same-as-sb? #%$toom3 (- 1 (expt 3 3000)) (- -3 (expt 7 2000)))
+    ;; all-ones operands: every bit next to a split point is set
+    ($same-as-sb? #%$toom3 (- (expt 2 5000) 1) (- (expt 2 4500) 1))
+
+    ;; toom4
+    ;; both operands under 32 bigits: sb
+    ($same-as-sb? #%$toom4 (+ (expt 2 100) 1) (- (expt 3 100) 2))
+    ;; both under 100 bigits: Karatsuba
+    ($same-as-sb? #%$toom4 (- (expt 3 1000) 1) (+ (expt 7 500) 3))
+    ;; both under 512 bigits: Toom-3
+    ($same-as-sb? #%$toom4 (- (expt 3 3000) 1) (+ (expt 7 2000) 3))
+    ;; 595 and 615 bigits: split in four
+    ($same-as-sb? #%$toom4 (- (expt 3 12000) 1) (+ (expt 7 7000) 3))
+    ;; squaring
+    ($same-as-sb? #%$toom4 (- (expt 3 12000) 1) (- (expt 3 12000) 1))
+    ;; a fixnum operand
+    ($same-as-sb? #%$toom4 7 (- (expt 3 12000) 1))
+    ($same-as-sb? #%$toom4 (- (expt 3 12000) 1) 7)
+    ;; one short operand, so its upper parts are 0
+    ($same-as-sb? #%$toom4 (+ (expt 2 100) 1) (- (expt 3 12000) 1))
+    ($same-as-sb? #%$toom4 (- (expt 3 3000) 1) (+ (expt 7 7000) 3))
+    ;; negative operands
+    ($same-as-sb? #%$toom4 (- 1 (expt 3 12000)) (+ (expt 7 7000) 3))
+    ($same-as-sb? #%$toom4 (- 1 (expt 3 12000)) (- -3 (expt 7 7000)))
+    ;; all-ones operands: every bit next to a split point is set
+    ($same-as-sb? #%$toom4 (- (expt 2 20000) 1) (- (expt 2 19500) 1))
       
     (error? ; #f is not a fixnum
       (* 3 #f))
     (error? ; #f is not a fixnum
       (* #f 3))
+
     (test-cp0-expansion eqv? '(* 1 2) 2)
     (test-cp0-expansion fl~= '(* 1.0 2) 2.0)
     (test-cp0-expansion fl~= '(* 1 2.0) 2.0)
