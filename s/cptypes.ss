@@ -1256,21 +1256,18 @@ Notes:
 
         (define (predicate-implies-good->flonum? r)
           ; ensure real->flonum will not overflow or underflow, matching
-          ; floatable? in 5_3.ss, so it's possible to add/substract it to a flonum
+          ; floatable? in 5_3.ss; fixnums and flonums are already covered above
           (or (predicate-implies-fixnum-or-flonum? r)
               (check-constant-is?
                 r
                 (lambda (d)
-                  (and (real? d)
-                       (cond
-                         [(fixnum? d) #t]
-                         [(bignum? d) (fx<= (integer-length d) max-float-exponent)]
-                         [(ratnum? d) (fx<= min-float-exponent
-                                          (fx- (integer-length (numerator d))
-                                               (integer-length (denominator d)))
-                                          max-float-exponent)]
-                         [(flonum? d) (rational? d)]
-                         [else #f]))))))
+                  (cond
+                    [(target-bignum? d) (fx<= (integer-length d) max-float-exponent)]
+                    [(ratnum? d) (fx<= min-float-exponent
+                                     (fx- (integer-length (numerator d))
+                                          (integer-length (denominator d)))
+                                     max-float-exponent)]
+                    [else #f])))))
 
         (define (predicate-implies-flrational/nan? r)
           ; identify only a subset, for now
