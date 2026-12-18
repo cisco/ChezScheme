@@ -111,6 +111,7 @@
 (define-hand-coded-library-entry values-error)
 
 ;;; dounderflow & nuate must come before callcc
+(define-hand-coded-library-entry event-detour) ; before dounderflow and nuate
 (define-hand-coded-library-entry dounderflow)
 (define-hand-coded-library-entry nuate)
 (define-hand-coded-library-entry reify-1cc)
@@ -131,7 +132,6 @@
 (define-hand-coded-library-entry $wrapper-apply)
 (define-hand-coded-library-entry wrapper-apply)
 (define-hand-coded-library-entry arity-wrapper-apply)
-(define-hand-coded-library-entry event-detour)
 (define-hand-coded-library-entry popcount-slow) ; before fxpopcount use
 (define-hand-coded-library-entry cpu-features)  ; before fxpopcount use
 (define-hand-coded-library-entry fpround-slow)    ; before flround use

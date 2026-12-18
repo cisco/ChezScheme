@@ -3107,6 +3107,15 @@ in fasl files does not generally make sense.
 %-----------------------------------------------------------------------------
 \section{Bug Fixes}\label{section:bugfixes}
 
+\subsection{Timer interrupts and collect requests on continuation return (10.5.0)}
+
+Invoking a continuation and returning into the frames of a captured
+continuation now count toward the timer, like procedure entries and
+loop iterations. Previously, a program that kept re-entering
+continuations or returning through reinstated frames could run
+indefinitely without handling timer interrupts, keyboard interrupts,
+or collect requests, so its memory use could grow without bound.
+
 \subsection{Shifting by a bignum amount (10.5.0)}
 
 \scheme{bitwise-arithmetic-shift-left} with a bignum shift amount
