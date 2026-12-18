@@ -1251,23 +1251,14 @@ Notes:
         (define fixnum-or-flonum-pred (predicate-union fixnum-pred flonum-pred))
         (define (predicate-implies-fixnum-or-flonum? r) (predicate-implies? r fixnum-or-flonum-pred))
 
-        (define max-float-exponent (float-type-case [(ieee) 1023]))
-        (define min-float-exponent (float-type-case [(ieee) -1023]))
-
         (define (predicate-implies-good->flonum? r)
-          ; ensure real->flonum will not overflow or underflow, matching
-          ; floatable? in 5_3.ss; fixnums and flonums are already covered above
+          ; fixnums and flonums convert directly; other real constants must
+          ; round-trip through real->flonum without losing precision
           (or (predicate-implies-fixnum-or-flonum? r)
               (check-constant-is?
                 r
                 (lambda (d)
-                  (cond
-                    [(target-bignum? d) (fx<= (integer-length d) max-float-exponent)]
-                    [(ratnum? d) (fx<= min-float-exponent
-                                     (fx- (integer-length (numerator d))
-                                          (integer-length (denominator d)))
-                                     max-float-exponent)]
-                    [else #f])))))
+                  (and (real? d) (= d (real->flonum d)))))))
 
         (define (predicate-implies-flrational/nan? r)
           ; identify only a subset, for now
