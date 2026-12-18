@@ -2108,7 +2108,13 @@
               v))
     (compile-to-file (list `(define (vfasled) ',vfasl-content)
                            `(define (get-vfasled) vfasled)
-                           `(define (call-vfasled) (vfasled)))
+                           `(define (call-vfasled) (vfasled))
+                           `(define vfasled-self
+                              (letrec ([f (lambda (x) (if x f 1))]) f))
+                           `(define vfasled-pair
+                              (letrec ([f (lambda (x) (if x f g))]
+                                       [g (lambda (x) (if x g f))])
+                                (cons f g))))
                      "testfile-fasl.so")
     (case (machine-type)
       [(pb tpb)
@@ -2121,7 +2127,14 @@
   
   (same-vfasl-content? (vfasled))
   (eq? vfasled (get-vfasled))
-  (eq? (vfasled) (call-vfasled)))
+  (eq? (vfasled) (call-vfasled))
+  ; a closed procedure is a constant in its own code
+  (eq? vfasled-self (vfasled-self #t))
+  (let ([f (car vfasled-pair)] [g (cdr vfasled-pair)])
+    (and (eq? f (f #t))
+         (eq? g (f #f))
+         (eq? g (g #t))
+         (eq? f (g #f)))))
 
 (mat cost-center
   (error? ; wrong number of arguments
