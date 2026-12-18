@@ -4475,12 +4475,7 @@
         (define (maybe-add-detour-trap-check tl detour-trap-check?)
           (if detour-trap-check?
               (with-output-language (L12 Tail)
-                (%seq
-                 (set! ,(ref-reg %trap) ,(%inline -/eq ,(ref-reg %trap) (immediate 1)))
-                 (if (inline ,(make-info-condition-code 'eq? #f #t) ,%condition-code)
-                     (seq (pariah) (goto ,Levent-detour))
-                     (nop))
-                 ,tl))
+                `(seq ,(%trap-check (goto ,Levent-detour)) ,tl))
               tl)))
       (CaseLambdaExpr : CaseLambdaExpr (ir) -> CaseLambdaExpr ()
         [(case-lambda ,info ,cl* ...)
@@ -4512,19 +4507,14 @@
     (define-pass np-insert-trap-check : L12 (ir) -> L12.5 ()
       (Effect : Effect (ir) -> Effect ()
         [(trap-check ,ioc)
-         `(seq
-            (set! ,(ref-reg %trap) ,(%inline -/eq ,(ref-reg %trap) (immediate 1)))
-            (if (inline ,(make-info-condition-code 'eq? #f #t) ,%condition-code)
-                ,(%seq
-                   (pariah)
-                   (mvcall ,(make-info-call #f #f #f #t #f) #f
-                     (literal ,(make-info-literal #f 'library
-                                 (if ioc
-                                     (lookup-does-not-expect-headroom-libspec event)
-                                     (lookup-libspec event))
-                                 0))
-                     ()))
-                (nop)))]))
+         (%trap-check
+           (mvcall ,(make-info-call #f #f #f #t #f) #f
+             (literal ,(make-info-literal #f 'library
+                         (if ioc
+                             (lookup-does-not-expect-headroom-libspec event)
+                             (lookup-libspec event))
+                         0))
+             ()))]))
 
     (define-pass np-impose-calling-conventions : L12.5 (ir) -> L13 ()
       (definitions
@@ -4538,6 +4528,7 @@
         (define newframe-info-for-mventry-point)
         (define label-for-mverror-point)
         (define Lcall-error (make-Lcall-error))
+        (define Levent-detour (make-Levent-detour))
         (define dcl*)
         (define local*)
         (define max-fv)
@@ -5459,6 +5450,24 @@
                           (set! ,(ref-reg %esp) e)
                           (set! ,(%mref ,%tc ,(tc-disp %esp)) ,(ref-reg %esp)))
                      #'`(set! ,(ref-reg %esp) e)))])))
+        ;; Invoking a continuation or returning into one on underflow
+        ;; is not a procedure entry, so it needs its own trap check;
+        ;; otherwise, a program that keeps returning through reinstated
+        ;; frames never handles timer interrupts or collect requests.
+        ;; When the trap counter runs out, `event-detour` handles the
+        ;; event and then calls the procedure in %cp with the values in
+        ;; place: the continuation itself for an invocation, or `values`
+        ;; on underflow, which returns the values to the underflow
+        ;; handler again without running winders.
+        (define nuate-trap-check
+          (lambda (underflow?)
+            (with-output-language (L13 Effect)
+              (%trap-check
+                ,(if underflow?
+                     `(set! ,(ref-reg %cp) (literal ,(make-info-literal #t 'object 'values
+                                                        (constant symbol-value-disp))))
+                     `(nop))
+                (goto ,Levent-detour)))))
         (define nuate-help
           (lambda ()
             ; Since cp is not always a real register, and the mref form requires us to put a var of some sort
@@ -5950,6 +5959,7 @@
                     ,(meta-cond
                        [(real-register? '%cp) `(nop)]
                        [else `(set! ,(ref-reg %cp) ,xp/cp)])
+                    ,(nuate-trap-check #t)
                     (set! ,(ref-reg %yp) ,%sfp)
                     ,(nuate-help))))]
            [(nuate)
@@ -5957,6 +5967,7 @@
               (info-lambda-flags-set! info (fxlogor (constant code-flag-continuation) (constant code-flag-system)))
               `(lambda ,info 0 ()
                  ,(%seq
+                    ,(nuate-trap-check #f)
                     ,load-xp/cp
                     (if ,(%inline eq? ,(%tc-ref winders)
                            ,(%mref ,xp/cp ,(constant continuation-winders-disp)))

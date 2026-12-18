@@ -3590,6 +3590,9 @@
    (eqv? (ash 0 (expt 2 28)) 0)
    (eqv? (ash 0 (most-positive-fixnum)) 0)
    (eqv? (bitwise-arithmetic-shift-left 0 (most-positive-fixnum)) 0)
+   (eqv? (bitwise-arithmetic-shift-left 0 (expt 2 128)) 0)
+   (error? ; out of memory
+    (bitwise-arithmetic-shift-left 1 (expt 2 128)))
 )
 
 (mat bitwise-arithmetic-shift
@@ -3718,6 +3721,13 @@
   (eqv? (bitwise-bit-field 13 2 (most-positive-fixnum)) 3)
   (eqv? (bitwise-bit-field (most-positive-fixnum) (fx- (fixnum-width) 2) (most-positive-fixnum)) 1)
   (eqv? (bitwise-bit-field 13 (fx- (most-positive-fixnum) 1) (most-positive-fixnum)) 0)
+  (eqv? (bitwise-bit-field 32768 2 (expt 2 128)) 8192)
+  (eqv? (bitwise-bit-field (expt 2 100) 2 (expt 2 128)) (expt 2 98))
+  (eqv? (bitwise-bit-field (expt 2 100) (expt 2 128) (expt 2 129)) 0)
+  (eqv? (bitwise-arithmetic-shift-right (- (expt 2 100)) (expt 2 128)) -1)
+  (eqv? (bitwise-arithmetic-shift-right 5 (expt 2 128)) 0)
+  (error? ; out of memory
+   (bitwise-bit-field -1 2 (expt 2 128)))
   (eqv? (bitwise-bit-field -35 100 150) (- (expt 2 50) 1))
   (do ([n 1000 (fx- n 1)])
       ((fx= n 0) #t)

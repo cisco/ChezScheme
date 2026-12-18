@@ -1556,6 +1556,7 @@ primvars.mo:Expected error in mat trace-output-port: "trace-output-port: #<input
 5_3.mo:Expected error in mat ash: "incorrect argument count in call (ash 1 1 1)".
 5_3.mo:Expected error in mat ash: "ash: 0.1 is not an exact integer".
 5_3.mo:Expected error in mat ash: "ash: 0.1 is not an exact integer".
+5_3.mo:Expected error in mat ash: "bitwise-arithmetic-shift-left: out of memory".
 5_3.mo:Expected error in mat bitwise-arithmetic-shift: "incorrect argument count in call (bitwise-arithmetic-shift)".
 5_3.mo:Expected error in mat bitwise-arithmetic-shift: "incorrect argument count in call (bitwise-arithmetic-shift 1)".
 5_3.mo:Expected error in mat bitwise-arithmetic-shift: "incorrect argument count in call (bitwise-arithmetic-shift 1 1 1)".
@@ -1580,6 +1581,7 @@ primvars.mo:Expected error in mat trace-output-port: "trace-output-port: #<input
 5_3.mo:Expected error in mat bitwise-bit-field: "bitwise-bit-field: invalid end index -8".
 5_3.mo:Expected error in mat bitwise-bit-field: "bitwise-bit-field: invalid end index 3".
 5_3.mo:Expected error in mat bitwise-bit-field: "bitwise-bit-field: invalid end index <int>".
+5_3.mo:Expected error in mat bitwise-bit-field: "bitwise-bit-field: out of memory".
 5_3.mo:Expected error in mat bitwise-copy-bit-field: "incorrect argument count in call (bitwise-copy-bit-field)".
 5_3.mo:Expected error in mat bitwise-copy-bit-field: "incorrect argument count in call (bitwise-copy-bit-field 0)".
 5_3.mo:Expected error in mat bitwise-copy-bit-field: "incorrect argument count in call (bitwise-copy-bit-field 0 0)".

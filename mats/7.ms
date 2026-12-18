@@ -6488,6 +6488,27 @@ evaluating module init
              (set-timer (+ 10 (random 10)))
              (loop2 (+ count2 1))]
             [else (loop2 count2)])))
+  ; re-entering a continuation counts toward the timer
+   (let ([count 0] [k* #f] [i 0])
+     (parameterize ([timer-interrupt-handler
+                     (lambda () (set! count (+ count 1)) (set-timer 100))])
+       (set-timer 100)
+       (call/cc (lambda (k) (set! k* k)))
+       (set! i (fx+ i 1))
+       (when (fx< i 100000) (k* #f))
+       (set-timer 0))
+     (> count 0))
+  ; so does returning through the frames of captured continuations
+   (let ([count 0] [before #f] [k* #f])
+     (parameterize ([timer-interrupt-handler
+                     (lambda () (set! count (+ count 1)) (set-timer 100))])
+       (set-timer 100)
+       (let ([r (let deep ([d 100000])
+                  (if (fx= d 0)
+                      (begin (set! before count) 0)
+                      (fx+ 1 (call/cc (lambda (k) (set! k* k) (deep (fx- d 1)))))))])
+         (set-timer 0)
+         (and (eqv? r 100000) (procedure? k*) (> count before)))))
  )
 
 (mat disable-interrupts-enable-interrupts
