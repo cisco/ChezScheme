@@ -3096,10 +3096,18 @@
 
 (set-who! bitwise-bit-field
   (let ()
-   ; big-positive-bit-field assumes n is a positive bignum, start and
-   ; end are nonnegative fixnums, and end > start
-    (define big-positive-bit-field
+   ; big_positive_bit_field assumes n is a bignum, start and
+   ; end are nonnegative fixnums, and end > start; it returns
+   ; the bitfield of the absolute value of n
+    (define big-bit-field
       (foreign-procedure __atomic __alloc "(cs)s_big_positive_bit_field" (ptr ptr ptr) ptr))
+    (define big-first-bit-set
+      (foreign-procedure __atomic __alloc "(cs)s_big_first_bit_set" (ptr) ptr))
+    (define (big-negative-bit-field n start end)
+      (let ([f (big-bit-field n start end)])
+        (if (or (fx= start 0) (fx>= (big-first-bit-set n) start))
+            (if (eq? f 0) 0 (- ($sll who 1 (fx- end start)) f))
+            (- ($sll who 1 (fx- end start)) f 1))))
     (define (generic-bit-field n start end)
       (bitwise-and
         ($sra who n start)
@@ -3117,8 +3125,10 @@
             (fxsra (fxand n (fxnot (fxsll -1 end))) start)]
            [(and (fixnum? n) (fx>= n 0))
             (fxsra n (fxmin start (fx- (fixnum-width) 1)))]
-           [(and (bignum? n) ($bigpositive? n))
-            (big-positive-bit-field n start end)]
+           [(bignum? n)
+            (if ($bigpositive? n)
+                (big-bit-field n start end)
+                (big-negative-bit-field n start end))]
            [else (generic-bit-field n start end)])]
         [else
          (unless (or (and (fixnum? start) (fx>= start 0))
