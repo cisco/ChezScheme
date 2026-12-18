@@ -693,6 +693,9 @@
   (define (ee-line-breaks prompt-width cols str)
     ($ee-line-breaks prompt-width cols char-width str))
 
+  (define (ee-pos->index str start end start-pcol pcol)
+    ($ee-pos->index char-width str start end start-pcol pcol))
+
   (define (breaks->nsr pw breaks)
     (fx+ (fxquotient pw (screen-cols)) (length breaks) 1))
 
@@ -730,6 +733,29 @@
                 (fx+ (fxremainder (prompt-width ee) (screen-cols))
                      (string-width str 0 col)))
             (f (cdr bs) (car bs))))))
+
+  (define (screen-pos->col ee entry row line pcol)
+   ; returns the logical column of row at screen line line and screen
+   ; column pcol.  line counts from the row's first screen line, including
+   ; the prompt, as in col->line-offset.  if row has no such line, the
+   ; result is the length of the row.
+    (let* ([lns (entry-lns entry)]
+           [str (lns->str lns row)]
+           [nsr (lns->nsr lns row)])
+      (if (fx<= nsr line)
+          (string-length str)
+          (let* ([bs (lns->breaks lns row)]
+                 [skips (fx- line (fxquotient (prompt-width ee) (screen-cols)))]
+                 [start (if (fx= skips 0)
+                            0
+                            (list-ref bs (fx- skips 1)))]
+                 [end (if (fx= skips (length bs))
+                          (string-length str)
+                          (list-ref bs skips))]
+                 [start-pcol (if (fx= skips 0)
+                                 (fxremainder (prompt-width ee) (screen-cols))
+                                 0)])
+            (ee-pos->index str start end start-pcol pcol)))))
 
   (define (clear-entry ee entry)
    ; like clear-screen, but clears only from top line of entry
@@ -1179,18 +1205,24 @@
           (goto-forward ee entry new-row new-col))))
 
   (defopt (move-up ee entry [n 1])
-    (assert* (fx>= (fx- (entry-row entry) n) 0))
-    (let ([new-row (fx- (entry-row entry) n)])
-      (goto-backward ee entry new-row
-        (fxmin (entry-col entry)
-               (string-length (lns->str (entry-lns entry) new-row))))))
+    (let ([row (entry-row entry)]
+          [col (entry-col entry)])
+      (assert* (fx>= (fx- row n) 0))
+      (let ([new-row (fx- row n)]
+            [line (col->line-offset ee entry row col)]
+            [pcol (col->screen-col ee entry row col)])
+        (goto-backward ee entry new-row
+          (screen-pos->col ee entry new-row line pcol)))))
 
   (defopt (move-down ee entry [n 1])
-    (assert* (fx< (fx+ (entry-row entry) n) (length (entry-lns entry))))
-    (let ([new-row (fx+ (entry-row entry) n)])
-      (goto-forward ee entry new-row
-        (fxmin (entry-col entry)
-               (string-length (lns->str (entry-lns entry) new-row))))))
+    (let ([row (entry-row entry)]
+          [col (entry-col entry)])
+      (assert* (fx< (fx+ row n) (length (entry-lns entry))))
+      (let ([new-row (fx+ row n)]
+            [line (col->line-offset ee entry row col)]
+            [pcol (col->screen-col ee entry row col)])
+        (goto-forward ee entry new-row
+          (screen-pos->col ee entry new-row line pcol)))))
 
  ; move n logical columns
   (define (move-left-cols ee entry n)
@@ -1224,6 +1256,7 @@
            [row (entry-row entry)]
            [col (entry-col entry)]
            [point-line-offset (col->line-offset ee entry row col)]
+           [point-screen-col (col->screen-col ee entry row col)]
            [top-line (entry-top-line entry)]
            [bot-line (entry-bot-line entry)]
            [n (screen-lines-between ee entry
@@ -1233,8 +1266,10 @@
           (if (fx= r row)
               (unless (fx= r last-row)
                 (goto-forward ee entry (fx+ r 1)
-                  (fxmin col (string-length (lns->str (entry-lns entry) (fx+ r 1))))))
-              (let ([c (fxmin col (string-length (lns->str (entry-lns entry) r)))])
+                  (screen-pos->col ee entry (fx+ r 1)
+                    point-line-offset point-screen-col)))
+              (let ([c (screen-pos->col ee entry r
+                         point-line-offset point-screen-col)])
                 (if (<= (screen-lines-between ee entry
                           row point-line-offset
                           r (col->line-offset ee entry r c))
@@ -1246,6 +1281,7 @@
     (let* ([row (entry-row entry)]
            [col (entry-col entry)]
            [point-line-offset (col->line-offset ee entry row col)]
+           [point-screen-col (col->screen-col ee entry row col)]
            [top-line (entry-top-line entry)]
            [bot-line (entry-bot-line entry)]
            [n (screen-lines-between ee entry
@@ -1255,8 +1291,10 @@
           (if (fx= r row)
               (unless (fx= r 0)
                 (goto-backward ee entry (fx- r 1)
-                  (fxmin col (string-length (lns->str (entry-lns entry) (fx- r 1))))))
-              (let ([c (fxmin col (string-length (lns->str (entry-lns entry) r)))])
+                  (screen-pos->col ee entry (fx- r 1)
+                    point-line-offset point-screen-col)))
+              (let ([c (screen-pos->col ee entry r
+                         point-line-offset point-screen-col)])
                 (if (<= (screen-lines-between ee entry
                           r (col->line-offset ee entry r c)
                           row point-line-offset)
