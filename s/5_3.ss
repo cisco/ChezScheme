@@ -1082,8 +1082,7 @@
        (unless ($bigpositive? n) ($oops who "~s is not a nonnegative exact integer" n))
        (type-case x
          [(fixnum? bignum?)
-          (let ([k (most-positive-fixnum)])
-            ($sll who ($sll who x k) (- n k)))]
+          (if (eq? x 0) 0 ($oops who "out of memory"))]
          [else (nonexact-integer-error who x)])]
       [else (nonexact-integer-error who n)])))
 
@@ -1101,9 +1100,8 @@
       [(bignum?)
        (unless ($bigpositive? n) ($oops who "~s is not a nonnegative exact integer" n))
        (type-case x
-         [(fixnum? bignum?)
-          (let ([k (most-positive-fixnum)])
-            ($sra who ($sra who x k) (- n k)))]
+         [(fixnum?) (if (fx< x 0) -1 0)]
+         [(bignum?) (if ($bigpositive? x) 0 -1)]
          [else (nonexact-integer-error who x)])]
       [else (nonexact-integer-error who n)])))
 
@@ -3101,9 +3099,11 @@
     (define big-positive-bit-field
       (foreign-procedure __atomic __alloc "(cs)s_big_positive_bit_field" (ptr ptr ptr) ptr))
     (define (generic-bit-field n start end)
-      (bitwise-and
-        ($sra who n start)
-        (- ($sll who 1 (- end start)) 1)))
+      (let ([n ($sra who n start)] [width (- end start)])
+        ; a nonnegative n needs no mask wider than itself
+        (if (and (>= n 0) (>= width (integer-length n)))
+            n
+            (bitwise-and n (- ($sll who 1 width) 1)))))
     (lambda (n start end)
       (unless (or (fixnum? n) (bignum? n))
         ($oops who "~s is not an exact integer" n))
