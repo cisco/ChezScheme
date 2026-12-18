@@ -2391,7 +2391,9 @@
 (module (ee-id-completion ee-id-completion/indent)
   (define (display-completions prefix suffix*)
     (let* ([s* (map (lambda (suffix) (string-append prefix suffix)) suffix*)]
-           [width (fx+ (apply fxmax (map string-length s*)) 2)]
+           [width (fx+ (apply fxmax
+                         (map (lambda (s) (string-width s 0)) s*))
+                       2)]
            [tcols (fxmax 1 (fxquotient (screen-cols) width))]
            [trows (fxquotient (length s*) tcols)]
            [nlong (fxremainder (length s*) tcols)])
@@ -2401,7 +2403,9 @@
             (if (fx= j last)
                 (ee-display-string s)
                 (begin
-                  (ee-display-string (format "~va" width s))
+                  (ee-display-string s)
+                  (ee-display-string
+                    (make-string (fx- width (string-width s 0)) #\space))
                   (loop (fx+ j 1))))))
         (carriage-return)
         (line-feed))
