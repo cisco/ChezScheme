@@ -1252,11 +1252,13 @@ Notes:
         (define (predicate-implies-fixnum-or-flonum? r) (predicate-implies? r fixnum-or-flonum-pred))
 
         (define (predicate-implies-good->flonum? r)
-          ; ensure real->flonum will not transform it from finite to +/-inf.0
-          ; so it's possible to add/substract it to a flonum
+          ; fixnums and flonums convert directly; other real constants must
+          ; round-trip through real->flonum without losing precision
           (or (predicate-implies-fixnum-or-flonum? r)
-              (check-constant-is? r (lambda (d) (and (real? d)
-                                                (rational? (real->flonum d)))))))
+              (check-constant-is?
+                r
+                (lambda (d)
+                  (and (real? d) (= d (real->flonum d)))))))
 
         (define (predicate-implies-flrational/nan? r)
           ; identify only a subset, for now
