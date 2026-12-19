@@ -2087,6 +2087,7 @@ implementation notes:
                                         (integer->char
                                           (fx+ (fxlogor (fxsll (fx- w1 #xD800) 10) (fx- w2 #xDC00))
                                                #x10000)))
+                                      (when ioffsets (fxvector-set! ioffsets j bytes))
                                       (loop (fx+ j 1) (fx+ i 4) iend #f (fx+ bytes 4))]
                                      [else
                                       (let ([i (fx+ i 4)])

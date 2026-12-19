@@ -3214,6 +3214,13 @@ normally when called with a file port. Previously, when the compiler knew
 the argument was a port, it could incorrectly discard code that should run
 after the call.
 
+\subsection{Repair UTF-16 port positions for supplementary characters (10.5.0)}
+
+When the next buffered character on a UTF-16 input port is supplementary,
+\scheme{port-position} now returns the byte position of its leading
+surrogate. Restoring that position with \scheme{set-port-position!}
+allows the supplementary character to be read again.
+
 \subsection{Repair continuation marks on entry to a one-shot continuation (10.5.0)}
 
 A continuation mark set in the receiver of \scheme{call/1cc} stayed
