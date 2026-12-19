@@ -1258,11 +1258,11 @@ Notes:
               (check-constant-is? r (lambda (d) (and (real? d)
                                                 (rational? (real->flonum d)))))))
 
-        (define (predicate-implies-flrational/nan? r)
+        (define (predicate-implies-flzero/nan? r)
           ; identify only a subset, for now
-          (or (predicate-implies? r flinteger-pred)
+          (or (predicate-implies? r flzero-pred)
               (check-constant-is? r (lambda (d) (and (flonum? d)
-                                                     (or (rational? d)
+                                                     (or (zero? d)
                                                          (nan? d)))))))
 
         (define (predicate-close/plus r* prim)
@@ -1310,7 +1310,7 @@ Notes:
                                                 (andmap predicate-implies-flonum? (cdr rest*))))])
                                         (andmap predicate-implies-good->flonum? r*))
                                    (and (fx= (length r*) 2)
-                                        (ormap predicate-implies-flrational/nan? r*)))
+                                        (ormap predicate-implies-flzero/nan? r*)))
                                (cond
                                  [(ormap (lambda (r) (and (predicate-disjoint? r `(quote -0.0))
                                                           (predicate-disjoint? r `(quote 0))))
@@ -1355,7 +1355,7 @@ Notes:
                                                (andmap predicate-implies-flonum? (cdr r*))]))
                                         (andmap predicate-implies-good->flonum? r*))
                                    (and (fx= (length r*) 2)
-                                        (ormap predicate-implies-flrational/nan? r*)))
+                                        (ormap predicate-implies-flzero/nan? r*)))
                                (cond
                                  [(or (and (predicate-disjoint? (car r*) `(quote -0.0))
                                            (predicate-disjoint? (car r*) `(quote 0)))
