@@ -7832,6 +7832,10 @@ format.mo:Expected error in mat format-dollar: "format: expected real number for
 format.mo:Expected error in mat format-dollar: "format: expected real number for ~$, received 1+3i".
 format.mo:Expected error in mat format-slib22: "format: too many parameters in ~^ directive "~1,2,3,4^"".
 format.mo:Expected error in mat format-slib22: "format: too few arguments for control string "~v,v,v^"".
+format.mo:Expected error in mat format-slib22: "format: "1" is not a real number for comparison".
+format.mo:Expected error in mat format-slib22: "format: "2" is not a real number for comparison".
+format.mo:Expected error in mat format-slib22: "format: "3" is not a real number for comparison".
+format.mo:Expected error in mat format-slib22: "format: 2+2i is not a real number for comparison".
 7.mo:Expected error in mat load/compile-file: "load: failed for /file/not/there: no such file or directory".
 7.mo:Expected error in mat load/compile-file: "compile-file: failed for /file/not/there.ss: no such file or directory".
 7.mo:Expected error in mat load/compile-file: "load-program: abc is not a string".

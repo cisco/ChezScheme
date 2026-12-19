@@ -1562,6 +1562,7 @@
   (equal? (format "abc~3,3,3^ xyz") "abc")
   (equal? (format "abc~-3,-2,-1^ xyz") "abc")
   (equal? (format "abc~v,v,v^ xyz" 1 2 3) "abc")
+  (equal? (format "abc~v,v,v^ xyz" 1 2.0 7/2) "abc")
   (equal? (format "abc~v,v,v^~a" 3 2 1 'xyz) "abcxyz")
   (equal? (format "abc~1,2,#^~a~a" 'x 'y) "abc")
   (equal? (format "abc~1,3,#^~a~a" 'x 'y) "abcxy")
@@ -1569,6 +1570,10 @@
   (equal? (format "~:{~a~1,2,3:^!~}" '((a) (b))) "a")
   (error? (format "~1,2,3,4^"))
   (error? (format "~v,v,v^" 1 2))
+  (error? (format "~v,v,v^" "1" 2 3))
+  (error? (format "~v,v,v^" 1 "2" 3))
+  (error? (format "~v,v,v^" 1 2 "3"))
+  (error? (format "~v,v,v^" 1 2+2i 3))
 )
 
 (mat format-slib23 ; complexity tests

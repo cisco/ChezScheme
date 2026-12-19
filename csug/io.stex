@@ -2819,11 +2819,6 @@ format string with the \scheme{~@(} and \scheme{~)} directives.
 (format "~@:(~a~)" "Ouch!") ;=>  "OUCH!"
 \endschemedisplay
 
-\noindent
-The tilde-circumflex directive with three numeric parameters terminates
-formatting when the first is less than or equal to the second and the
-second is less than or equal to the third.
-
 Some of the directives shown above have more options and parameters, and 
 there are other directives as well, including directives for conditionals,
 iteration, indirection, and justification.

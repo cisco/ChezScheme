@@ -99,7 +99,7 @@
     (#{conditional/colon cgos0c9ufi1rq-fm} alternative consequent)
     (#{justify cgos0c9ufi1rq-e1} mincol colinc minpad pad-char before? after? initial margin columns segments)
     (#{abort cgos0c9ufi1rq-ft} n m super?)
-    (#{abort/three chez-format-abort-three-895} n m k super?)
+    (#{abort/three cgos0c9ufi1rq-fv} n m k super?)
     (#{iteration cgos0c9ufi1rq-e2} body n sublists? use-remaining? at-least-once?)
     (#{columntrack cgos0c9ufi1rq-fq} body)
   )
@@ -1667,7 +1667,10 @@
                      [abort/three (n m k super?)
                       (vparams arg* ([n (true? n)] [m (true? m)] [k (true? k)])
                         (if (if k
-                                (<= n m k)
+                                (if (and (real? n) (real? m) (real? k))
+                                    (<= n m k)
+                                    ($oops who "~s is not a real number for comparison"
+                                           (if (real? n) (if (real? m) k m) n)))
                                 (if n
                                     (if m (eqv? n m) (eqv? n 0))
                                     (null? (if super? super-arg* arg*))))
