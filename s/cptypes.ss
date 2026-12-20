@@ -1631,7 +1631,8 @@ Notes:
                   (fold-call/primref/shallow preinfo (lookup-primref 3 'fl+) (list n) ret (list r) ctxt ntypes oldtypes plxc)]
                  [(predicate-implies? r fixnum-pred)
                   (fold-call/primref/shallow preinfo (lookup-primref 3 'fixnum->flonum) (list n) ret (list r) ctxt ntypes oldtypes plxc)]
-                 [(predicate-disjoint? r fixnum-pred)
+                 [(and (predicate-implies? r real-pred)
+                       (predicate-disjoint? r fixnum-pred))
                   ; $real->flonum does not inline the test for fixnums 
                   (fold-call/primref/shallow preinfo (lookup-primref 3 '$real->flonum) (list `(quote ,'real->flonum) n) ret (list `(quote ,'real->flonum) r) ctxt ntypes oldtypes plxc)]
                  [else

@@ -1171,6 +1171,26 @@
                    (if (#2%fixnum? x) ;the specialization uses #2%fixnum?
                        (#3%fixnum->flonum x)
                        (#3%$real->flonum 'real->flonum x)))))
+  (or (= (optimize-level) 3)
+      (cptypes-equivalent-expansion?
+        '(lambda (x) (real->flonum (if x 1.5 "x")))
+        '(lambda (x) (#2%real->flonum (if x 1.5 "x")))))
+  (or (= (optimize-level) 3)
+      (cptypes-equivalent-expansion?
+        '(lambda (x) (real->flonum (if x 1.5 1.0+1.0i)))
+        '(lambda (x) (#2%real->flonum (if x 1.5 1.0+1.0i)))))
+  (error?
+    ((parameterize ([enable-cp0 #t])
+       (compile '(lambda (x) (real->flonum (if x 1.5 "x")))))
+     #f))
+  (error?
+    ((parameterize ([enable-cp0 #t])
+       (compile '(lambda (x) (real->flonum (if x 1.5 1.0+1.0i)))))
+     #f))
+  (error?
+    ((parameterize ([enable-cp0 #t])
+       (compile '(lambda (x) (+ (real->flonum (if x 1.5 "x")) 1.0))))
+     #f))
   (cptypes-equivalent-expansion?
     '(lambda (x) (when (number? x)
                    (#2%real->flonum x)))
