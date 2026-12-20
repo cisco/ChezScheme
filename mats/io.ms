@@ -3743,6 +3743,31 @@
     #t)
 )
 
+(mat utf-16-surrogate-port-position
+  (let ()
+    (define (test codec bv expected-pos)
+      ; Buffer all three characters so the one after A is already decoded.
+      (parameterize ([transcoded-port-buffer-size 3])
+        (call-with-port
+          (open-bytevector-input-port bv (make-transcoder codec 'none 'raise))
+          (lambda (ip)
+            (let* ([first (get-char ip)]
+                   [pos (port-position ip)]
+                   [next (get-char ip)])
+              (set-port-position! ip pos)
+              (and (eqv? first #\A)
+                   (eqv? pos expected-pos)
+                   (eqv? next #\x1f600)
+                   (eqv? (get-char ip) #\x1f600)
+                   (eqv? (get-char ip) #\B)))))))
+    ; Each bytevector encodes A, U+1F600 (surrogates D83D and DE00), and B.
+    ; The saved position is just after A, two bytes past the start of the text.
+    (and (test (utf-16be-codec) #vu8(#x00 #x41  #xd8 #x3d #xde #x00  #x00 #x42) 2)
+         (test (utf-16le-codec) #vu8(#x41 #x00  #x3d #xd8 #x00 #xde  #x42 #x00) 2)
+         ; FF FE is the little-endian BOM, which adds two bytes to the position.
+         (test (utf-16-codec) #vu8(#xff #xfe  #x41 #x00  #x3d #xd8 #x00 #xde  #x42 #x00) 4)))
+)
+
 (mat utf-16-BOMs
   (parameters
    [transcoded-port-buffer-size 1 (transcoded-port-buffer-size)]
