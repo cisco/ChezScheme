@@ -1300,6 +1300,46 @@
     '(lambda (x) (when (flonum? x)
                    (#3%fl+ x 0.5))))
   (cptypes-equivalent-expansion?
+    `(lambda (x) (when (flonum? x)
+                   (+ ,(expt 2 -1023) x)))
+    `(lambda (x) (when (flonum? x)
+                   (#3%fl+ ,(real->flonum (expt 2 -1023)) x))))
+  (cptypes-equivalent-expansion?
+    `(lambda (x) (when (flonum? x)
+                   (+ ,(expt 2 -1024) x)))
+    `(lambda (x) (when (flonum? x)
+                   (#3%fl+ ,(real->flonum (expt 2 -1024)) x))))
+  (cptypes-equivalent-expansion?
+    `(lambda (x) (when (flonum? x)
+                   (+ ,(expt 2 -1074) x)))
+    `(lambda (x) (when (flonum? x)
+                   (#3%fl+ ,(real->flonum (expt 2 -1074)) x))))
+  (cptypes-equivalent-expansion?
+    `(lambda (x) (when (flonum? x)
+                   (+ ,(expt 2 -1075) x)))
+    `(lambda (x) (when (flonum? x)
+                   (#3%+ ,(expt 2 -1075) x))))
+  (cptypes-equivalent-expansion?
+    `(lambda (x) (when (flonum? x)
+                   (+ ,(expt 2 100) x)))
+    `(lambda (x) (when (flonum? x)
+                   (#3%fl+ ,(real->flonum (expt 2 100)) x))))
+  (cptypes-equivalent-expansion?
+    `(lambda (x) (when (flonum? x)
+                   (+ ,(+ (expt 2 100) 1) x)))
+    `(lambda (x) (when (flonum? x)
+                   (#3%+ ,(+ (expt 2 100) 1) x))))
+  (cptypes-equivalent-expansion?
+    `(lambda (x) (when (flonum? x)
+                   (+ ,(expt 2 1024) x)))
+    `(lambda (x) (when (flonum? x)
+                   (#3%+ ,(expt 2 1024) x))))
+  (cptypes-equivalent-expansion?
+    '(lambda (x) (when (flonum? x)
+                   (+ 1/3 x)))
+    '(lambda (x) (when (flonum? x)
+                   (#3%+ 1/3 x))))
+  (cptypes-equivalent-expansion?
     '(lambda (x) (when (flonum? x)
                    (+ 1.0 x)))
     '(lambda (x) (when (flonum? x)
@@ -1473,6 +1513,41 @@
                    (- x 1.0)))
     '(lambda (x) (when (number? x)
                    (#3%- x 1.0))))
+  (cptypes-equivalent-expansion?
+    `(lambda (x) (when (flonum? x)
+                   (- ,(expt 2 -1024) x)))
+    `(lambda (x) (when (flonum? x)
+                   (#3%fl- ,(real->flonum (expt 2 -1024)) x))))
+  (cptypes-equivalent-expansion?
+    `(lambda (x) (when (flonum? x)
+                   (- x ,(expt 2 -1024))))
+    `(lambda (x) (when (flonum? x)
+                   (#3%fl- x ,(real->flonum (expt 2 -1024))))))
+  (cptypes-equivalent-expansion?
+    `(lambda (x) (when (flonum? x)
+                   (- ,(expt 2 -1075) x)))
+    `(lambda (x) (when (flonum? x)
+                   (#3%- ,(expt 2 -1075) x))))
+  (cptypes-equivalent-expansion?
+    `(lambda (x) (when (flonum? x)
+                   (- x ,(expt 2 -1075))))
+    `(lambda (x) (when (flonum? x)
+                   (#3%- x ,(expt 2 -1075)))))
+  (cptypes-equivalent-expansion?
+    `(lambda (x) (when (flonum? x)
+                   (- ,(expt 2 100) x)))
+    `(lambda (x) (when (flonum? x)
+                   (#3%fl- ,(real->flonum (expt 2 100)) x))))
+  (cptypes-equivalent-expansion?
+    `(lambda (x) (when (flonum? x)
+                   (- ,(+ (expt 2 100) 1) x)))
+    `(lambda (x) (when (flonum? x)
+                   (#3%- ,(+ (expt 2 100) 1) x))))
+  (cptypes-equivalent-expansion?
+    '(lambda (x) (when (flonum? x)
+                   (- 1/3 x)))
+    '(lambda (x) (when (flonum? x)
+                   (#3%- 1/3 x))))
   (not (cptypes-equivalent-expansion?
          '(lambda (x y) (when (and (flonum? x) (real? y))
                           (- x y)))
