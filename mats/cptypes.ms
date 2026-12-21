@@ -2530,3 +2530,33 @@
        (let ([x (if t (random) (div-and-mod "2" m))])
          (list x x x))))
 )
+
+(mat cptypes-record-instance-opaque
+  ; `record-instance?` checks that its first argument is a non-opaque record,
+  ; so cptypes must not promote or fold it based only on the value type.
+  (let ()
+    (define dummy-rtd
+      (make-record-type-descriptor 'dummy #f #f #f #f '#()))
+    (define f
+      (parameterize ([optimize-level 2] [enable-type-recovery #t])
+        (compile
+          `(lambda ()
+             (record-instance? (make-transcoder (utf-8-codec)) ',dummy-rtd)))))
+    (define opaque-rtd
+      (make-record-type-descriptor 'opaque #f #f #f #t '#((immutable x))))
+    (define opaque-record
+      ((record-constructor (make-record-constructor-descriptor opaque-rtd #f #f)) 42))
+    (define g
+      (parameterize ([optimize-level 2] [enable-type-recovery #t])
+        (compile
+          '(lambda (x rtd)
+             (if (record? x rtd)
+                 (record-instance? x rtd)
+                 #f)))))
+    (and
+      (guard (c [(assertion-violation? c) #t])
+        (f)
+        #f)
+      (guard (c [(assertion-violation? c) #t])
+        (g opaque-record opaque-rtd)
+        #f))))
