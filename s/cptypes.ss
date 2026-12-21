@@ -1776,11 +1776,10 @@ Notes:
                   (values ir maybe-char-pred ntypes #f #f)]
                  [(and (predicate-disjoint? r char-pred)
                        (predicate-disjoint? r symbol-pred))
-                  (values `(call ,(preinfo->preinfo/no-return preinfo) ,pr ,n)
-                          'bottom pred-env-bottom #f #f)]
+                  (values ir false-rec ntypes #f #f)]
                  [else
                   (values ir (predicate-union maybe-char-pred symbol-pred)
-                          (pred-env-add/ref ntypes n (predicate-union char-pred symbol-pred) plxc) #f #f)]))]
+                          ntypes #f #f)]))]
         [(n c) (let ([rn (get-type n)]
                      [rc (get-type c)]
                      [ir `(call ,preinfo ,pr ,n ,c)])

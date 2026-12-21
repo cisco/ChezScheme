@@ -2530,3 +2530,29 @@
        (let ([x (if t (random) (div-and-mod "2" m))])
          (list x x x))))
 )
+
+(mat cptypes-char-name
+  ; char-name returns #f for non-char/non-symbol arguments, so cptypes must not
+  ; treat those calls as no-return or narrow the argument to char/symbol.
+  (equal?
+    (parameterize ([optimize-level 2] [enable-type-recovery #t])
+      (let ([f (eval
+                 '(lambda (x)
+                    (if (number? x)
+                        (begin (char-name x) 'after)
+                        'fallback)))])
+        (f 1)))
+    'after)
+  (equal?
+    (parameterize ([optimize-level 2] [enable-type-recovery #t])
+      (let ([f (eval
+                 '(lambda (x)
+                    (char-name x)
+                    (if (number? x) 'num 'other)))])
+        (f 1)))
+    'num)
+  (equal?
+    (parameterize ([optimize-level 2] [enable-type-recovery #t])
+      (let ([f (eval '(lambda (x) (char-name x)))])
+        (list (f #\space) (f 'space) (f 1))))
+    '(space #\space #f)))
