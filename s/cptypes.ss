@@ -1830,12 +1830,12 @@ Notes:
                                       (Expr args 'value oldtypes plxc)])
                          (let* ([predn (primref->argument-predicate pr 1 3 #t)]
                                 [tn (if (predicate-disjoint? rn predn)
-                                        'bottom
+                                        pred-env-bottom
                                         tn)]
                                 [tn (pred-env-add/ref tn n predn plxc)]
                                 [predargs (primref->argument-predicate pr 2 3 #t)]
                                 [targs (if (predicate-disjoint? rargs predargs)
-                                        'bottom
+                                        pred-env-bottom
                                         targs)]
                                 [targs (pred-env-add/ref targs args predargs plxc)]
                                 [mtypes (pred-env-intersect/base tn targs oldtypes)])
