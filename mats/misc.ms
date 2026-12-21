@@ -5840,3 +5840,16 @@
                     (iota (fx+ end 1))))
           (iota 5))
 ))
+
+;; On Windows, character widths are from a generated table instead of `wcwidth`
+(mat expeditor-char-width
+  (or (not (windows?))
+      (not (foreign-entry? "(cs)ee_char_width"))
+      (let ([char-width (foreign-procedure "(cs)ee_char_width" (wchar_t) int)])
+        (andmap (lambda (p) (eqv? (char-width (car p)) (cdr p)))
+                '((#\a . 1) (#\x7F . 1) (#\xAD . 1) (#\xE9 . 1) (#\x3B1 . 1)
+                  (#\x2FF . 1) (#\x300 . 0) (#\x36F . 0) (#\x370 . 1)
+                  (#\x200D . 0) (#\xFEFF . 0)
+                  (#\x10FF . 1) (#\x1100 . 2) (#\x115F . 2) (#\x1160 . 1)
+                  (#\x3042 . 2) (#\x3099 . 0) (#\x4E00 . 2) (#\xAC00 . 2)
+                  (#\xFF01 . 2) (#\xFF61 . 1) (#\xFFE6 . 2) (#\xFFFF . 1))))))

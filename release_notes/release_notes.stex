@@ -132,8 +132,9 @@ zero-width characters that follow it as one character. Commands that
 move up or down by line or page keep the screen column instead of the
 number of characters before the cursor. Completion lists now line up
 when they contain double-width or zero-width characters. On Windows,
-every character still counts as single-width, because \scheme{wcwidth}
-is not available there.
+where \scheme{wcwidth} is not available, character widths are determined
+by a table generated from Unicode data, and characters outside the
+Basic Multilingual Plane are not supported.
 
 \subsection{Safe-for-space closures (10.5.0)}
 
