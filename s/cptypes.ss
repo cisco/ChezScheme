@@ -1217,6 +1217,7 @@ Notes:
                                   (primref->unsafe-primref pr)
                                   pr)]
                           [pr (if (and alt-if-record
+                                       (fx= level 3)
                                        (predicate-implies? val-type '$record))
                                   (lookup-primref (primref-level pr) alt-if-record)
                                   pr)])
