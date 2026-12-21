@@ -130,6 +130,12 @@ values through its closure across a non-tail call when the values
 are not needed after the call. Since this mode can change the time
 complexity of a procedure call, it is not enabled by default.
 
+\subsection{Source locations for \scheme{foreign-procedure} results (10.5.0)}
+
+The procedure produced by a \scheme{foreign-procedure} form now carries
+the source location of the form, so file and line information is
+available for it in error messages, the inspector, and profiling.
+
 \subsection{Type recovery repairs (10.5.0)}
 
 The compiler avoids transforming an expression like \scheme{(even? x)},
@@ -140,6 +146,15 @@ can prove it's an integer too.
 
 The character sets, character classes, and word-breaking algorithms for character, string,
 and Unicode-related bytevector operations have now been updated to Unicode 18.0.0.
+
+\subsection{Reproducible builds and cross-compilation variables (10.5.0)}
+
+The new \scheme{--sessionkey=\var{string}} option for \scheme{configure}
+seeds the hash used for gensyms created during the build, so that
+building with the same \var{string} produces byte-for-byte identical
+boot files. See the REPRODUCIBLE BUILDS section of \scheme{BUILDING}
+for limitations. In addition, \scheme{build.zuo} now passes through
+variables such as \scheme{ZUO=} and \scheme{ZLIB=} for cross-compilation.
 
 \subsection{Additional flonum procedures (10.5.0)}
 
@@ -3108,6 +3123,24 @@ in fasl files does not generally make sense.
 \section{Bug Fixes}\label{section:bugfixes}
 
 
+\subsection{Repair type recovery for exact constants and flonums (10.5.0)}
+
+When type recovery knew that one argument of \scheme{+} and similar
+operations is a flonum, it could convert an exact constant argument
+to a flonum even if the constant has no exact flonum representation
+(such as \scheme{1/3}, \scheme{(+ (expt 2 100) 1)}, or \scheme{(expt 2 1024)}).
+The conversion is now limited to constants that convert to a flonum
+without loss.
+
+\subsection{Repair shifts in \scheme{logbit} operations (10.5.0)}
+
+The internal implementations of \scheme{logbit?}, \scheme{logbit0}, and
+\scheme{logbit1} computed a left shift of 1 by the bit index as a C \scheme{int} shift,
+which is undefined for bit index 31, and the fixnum case of the
+internal \scheme{$logbit0} computed an incorrect mask for large bit
+indices. For example, \scheme{($logbit0 40 (- (expt 2 50) 1))} cleared bit 8.
+Only a direct call of \scheme{$logbit0} could reach the fixnum case.
+
 \subsection{Preserve identity of self-referencing procedures in vfasl files (10.5.0)}
 
 In a file created by \scheme{vfasl-convert-file}, a procedure with no
@@ -3269,7 +3302,7 @@ The compiler now retains the empty mutable vector after a successful
 \scheme{mutable-vector?} test. Previously, equality checks on that value
 could be incorrectly folded to false.
 
-\subsection{\scheme{bytevector-uncompress} of large bytevectors}
+\subsection{\scheme{bytevector-uncompress} of large bytevectors (10.5.0)}
 
 Calling \scheme{bytevector-uncompress} on a bytevector with a large
 uncompressed size using the LZ4 \scheme{compress-format} could result in
@@ -3353,6 +3386,17 @@ bytes passed by pointer on the stack failed to compile. Also, on
 32-bit PowerPC, a \scheme{foreign-callable} received the wrong value
 for a \scheme{float} argument on the stack and, on Mac OS, for a
 floating-point argument after a \scheme{float} in a register.
+
+\subsection{Repair the timer after C-level top-level access (10.5.0)}
+
+\scheme{Stop_level_value} and \scheme{Sset_top_level_value} raised the
+interrupt-disable count without stopping the timer, so the Scheme code
+they call could leave a pending \scheme{set-timer} request with a
+stopped timer. A later \scheme{disable-interrupts} or \scheme{set-timer}
+would then add the stopped timer's stale value to the request,
+which caused \scheme{fx+} to overflow in safe code and wrap in
+unsafe code. The timer is now stopped when the count is raised and its
+saved ticks are restored when the count is lowered.
 
 \subsection{Repair \scheme{configure} on FreeBSD powerpc64 and powerpc64le (10.5.0)}
 
@@ -4330,6 +4374,25 @@ immutable and the calls are known to be safe.  Nested quotients by
 constant divisors can also be combined when the intermediate quotient
 cannot overflow and the combined divisor is a fixnum.
 For a positive power-of-two divisor, \scheme{fxmodulo} can use a bit mask.
+
+\subsection{Conditional moves (10.5.0)}
+
+On x86\_64 and AArch64, the compiler converts an \scheme{if} whose
+branches assign trivial values to the same destination into a
+conditional-move instruction, including when the destination is a boxed
+(assigned) variable. Clamp and running min/max patterns on boxed
+variables, for example, can run more than twice as fast.
+
+\subsection{Rounding and \scheme{flmin}/\scheme{flmax} instructions (10.5.0)}
+
+On x86\_64 and AArch64, \scheme{flfloor}, \scheme{flceiling},
+\scheme{flround}, and \scheme{fltruncate} compile to a single machine
+instruction. On x86\_64 this requires SSE4.1, which is used
+directly with \scheme{--x86-64-v2} or higher and otherwise linked in
+when available at run time, as for population count. Also on x86\_64,
+\scheme{flmin} and \scheme{flmax} compile to branchless
+\scheme{minsd} and \scheme{maxsd} sequences that still propagate NaNs.
+Unboxed flonum comparisons select values using \scheme{cmpsd} masks.
 
 \subsection{Reduced allocation and copying (9.6.0)}
 
