@@ -2099,6 +2099,32 @@
              ; argument is discovered to be a list.  nothing more we can do here.
              (residualize-primcall pr #f opnds ctxt sc)]))))
 
+    (define contains-record?
+      (lambda (x)
+        (let ([ht (make-eq-hashtable)]) ; x may have shared or cyclic structure
+          (let f ([x x])
+            (or ($record? x)
+                (and (or (pair? x) (vector? x) (box? x) ($stencil-vector? x))
+                     (let ([a (eq-hashtable-cell ht x #f)])
+                       (and (not (cdr a))
+                            (begin
+                              (set-cdr! a #t)
+                              (cond
+                                [(pair? x) (or (f (car x)) (f (cdr x)))]
+                                [(vector? x) (ormap f (vector->list x))]
+                                [(box? x) (f (unbox x))]
+                                [else
+                                 (ormap (lambda (i) (f ($stencil-vector-ref x i)))
+                                   (iota ($stencil-vector-length x)))]))))))))))
+
+    (define might-compare-records?
+      ; equal? compares two records with a procedure that can be set at run time by
+      ; record-type-equal-procedure or default-record-equal-procedure, so the result
+      ; isn't known at compile time if both arguments contain records
+      (lambda (sym objs)
+        (and (memq sym '(equal? member assoc))
+             (andmap contains-record? objs))))
+
     (define fold-primref2
       (lambda (pr sym opnds pflags ctxt sc wd name moi)
         (safe-assert (convention-case (app-convention ctxt) [(call) #t] [else #f]))
@@ -2114,14 +2140,16 @@
                 (cond
                   [(and (all-set? (prim-mask mifoldable+) pflags)
                         (let ([objs (objs-if-constant args)])
-                          (and objs (guard (c [#t #f])
-                                      (call-with-values
-                                        (lambda () (apply ($top-level-value sym) objs))
-                                        (case-lambda
-                                          [(v) `(quote ,v)]
-                                          [v* `(call ,(app-preinfo ctxt) ,(lookup-primref 3 'values)
-                                                 ,(map (lambda (x) `(quote ,x)) v*)
-                                                 ...)])))))) =>
+                          (and objs
+                               (not (might-compare-records? sym objs))
+                               (guard (c [#t #f])
+                                 (call-with-values
+                                   (lambda () (apply ($top-level-value sym) objs))
+                                   (case-lambda
+                                     [(v) `(quote ,v)]
+                                     [v* `(call ,(app-preinfo ctxt) ,(lookup-primref 3 'values)
+                                            ,(map (lambda (x) `(quote ,x)) v*)
+                                            ...)])))))) =>
                    (lambda (e)
                      (residualize-seq '() opnds ctxt)
                      e)]

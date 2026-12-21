@@ -3407,6 +3407,114 @@
     '(one two three #f))
 )
 
+(mat record-equal/cp0
+ ; test that cp0 doesn't fold equal?, member, or assoc when records might be
+ ; compared, since the equality procedure can be set or changed at run time
+  (begin
+    (define-record-type E+C$a
+      (fields x y))
+
+    (define-record-type E+C$b
+      (parent E+C$a)
+      (opaque #t))
+
+    (define (E+C$a-equal? a1 a2 eql?)
+      (eql? (E+C$a-x a1) (E+C$a-x a2)))
+
+    (define (E+C$compile expr)
+      (parameterize ([enable-cp0 #t] [#%$suppress-primitive-inlining #f])
+        (eval `(let () (import scheme) (lambda () ,expr)))))
+
+    ; compiles expr before E+C$a has an equality procedure, then returns a list of
+    ; its values without an equality procedure and with E+C$a-equal?
+    (define (E+C$eval expr)
+      (let* ([rtd (record-type-descriptor E+C$a)]
+             [th (E+C$compile expr)]
+             [before (th)])
+        (record-type-equal-procedure rtd E+C$a-equal?)
+        (let ([after (th)])
+          (record-type-equal-procedure rtd #f)
+          (list before after))))
+
+    (define (E+C$cycle x)
+      (let ([ls (list 'a x)])
+        (set-cdr! (cdr ls) ls)
+        ls))
+
+    (define E+C$a1 (make-E+C$a 1 2))
+    (define E+C$a2 (make-E+C$a 1 3))
+    (define E+C$a3 (make-E+C$a 2 3))
+    (define E+C$b1 (make-E+C$b 1 2))
+    (define E+C$b2 (make-E+C$b 1 3))
+
+    #t)
+
+  (equal? (E+C$eval `(equal? ',E+C$a1 ',E+C$a2)) '(#f #t))
+  (equal? (E+C$eval `(equal? ',E+C$a1 ',E+C$a3)) '(#f #f))
+  (equal? (E+C$eval `(equal? ',E+C$b1 ',E+C$b2)) '(#f #t))
+  (equal? (E+C$eval `(equal? ',E+C$a1 ',E+C$b2)) '(#f #t))
+  (equal? (E+C$eval `(if (equal? ',E+C$a1 ',E+C$a2) 'yes 'no)) '(no yes))
+
+  ; records within other data
+  (equal?
+    (E+C$eval `(equal? '(a . ,E+C$a1) '(a . ,E+C$a2)))
+    '(#f #t))
+  (equal?
+    (E+C$eval `(equal? '#(a (,E+C$a1)) '#(a (,E+C$a2))))
+    '(#f #t))
+  (equal?
+    (E+C$eval `(equal? (immutable-vector ',E+C$a1) (immutable-vector ',E+C$a2)))
+    '(#f #t))
+  (equal?
+    (E+C$eval `(equal? ',(box E+C$a1) ',(box E+C$a2)))
+    '(#f #t))
+  (equal?
+    (E+C$eval `(equal? ',(stencil-vector 5 'a E+C$a1) ',(stencil-vector 5 'a E+C$a2)))
+    '(#f #t))
+  (equal?
+    (E+C$eval `(equal? ',(E+C$cycle E+C$a1) ',(E+C$cycle E+C$a2)))
+    '(#f #t))
+
+  (equal?
+    (E+C$eval `(and (member ',E+C$a1 '(a ,E+C$a3 ,E+C$a2)) #t))
+    '(#f #t))
+  (equal?
+    (E+C$eval `(cdr (or (assoc ',E+C$a1 '((a . 1) (,E+C$a3 . 2) (,E+C$a2 . 3))) '(#f . #f))))
+    '(#f 3))
+
+  (equal?
+    (let ([th (E+C$compile `(equal? ',E+C$a1 ',E+C$a2))])
+      (list (th) (parameterize ([default-record-equal-procedure E+C$a-equal?]) (th))))
+    '(#f #t))
+
+  ; the library isn't invoked until after the use of its record type is compiled
+  (begin
+    (parameterize ([enable-cp0 #t] [#%$suppress-primitive-inlining #f])
+      (eval
+        '(library (testlib-E+C)
+           (export make-r)
+           (import (chezscheme))
+           (define-record-type r (fields x))
+           (record-type-equal-procedure (record-type-descriptor r)
+             (lambda (r1 r2 eql?) (eql? (r-x r1) (r-x r2))))))
+      (eval
+        '(let ()
+           (import (testlib-E+C))
+           (equal? (make-r 'x) (make-r 'x))))))
+
+ ; make sure cp0 still folds otherwise
+  (test-cp0-expansion '(equal? '(a "b" #(3.0 #&c)) '(a "b" #(3.0 #&c))) #t)
+  (test-cp0-expansion '(equal? '(a "b" #(3.0 #&c)) '(a "b" #(3.0 #&d))) #f)
+  (test-cp0-expansion `(equal? ',(E+C$cycle 'b) ',(E+C$cycle 'b)) #t)
+  (test-cp0-expansion '(member "b" '("a" "b")) ''("b"))
+  (test-cp0-expansion '(assoc "b" '(("a" . 1) ("b" . 2))) ''("b" . 2))
+  (test-cp0-expansion `(equal? ',E+C$a1 '(a b)) #f)
+  (test-cp0-expansion `(member 'a '(,E+C$a1 a)) (lambda (x) (equal? x ''(a))))
+  (test-cp0-expansion `(eq? ',E+C$a1 ',E+C$a2) #f)
+  (test-cp0-expansion `(eqv? ',E+C$a1 ',E+C$a2) #f)
+  (test-cp0-expansion `(let ([a ',E+C$a1]) (eqv? a a)) #t)
+)
+
 (mat record19
  ; test ellipses in init expressions
   (equal?
