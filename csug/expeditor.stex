@@ -233,6 +233,10 @@ and \index{\scheme{ee-compose}}\scheme{ee-compose}.
 The editing commands are grouped into sections according to usage.
 Each is listed along with the default character sequence or sequences by
 which it may be invoked.
+Commands that move the cursor or delete characters treat a character
+and the zero-width characters that follow it, such as combining marks,
+as one character.
+Commands that move up or down by line or page keep the screen column.
 
 \ECgroup{Insertion commands}
 

@@ -1,4 +1,4 @@
-To download the latest Unicode files and rebuild unicode-char-cases.ss and
-unicode-charinfo.ss, run 'make'.
+To download the latest Unicode files and rebuild unicode-char-cases.ss,
+unicode-charinfo.ss, and ../c/char-width.h, run 'make'.
 
 Then update the report function and its uses in mats/5_4.ms.
