@@ -1199,6 +1199,18 @@
                        (#3%fixnum->flonum x)
                        (#2%$real->flonum 'real->flonum x)))))
   (cptypes-equivalent-expansion?
+    '(lambda (x) (when (and (number? x) (not (fixnum? x)))
+                   (#2%real->flonum x)))
+    '(lambda (x) (when (and (number? x) (not (fixnum? x)))
+                   (#2%$real->flonum 'real->flonum x))))
+  (cptypes/once-equivalent-expansion?
+    '(lambda (x) (when (number? x)
+                   (#2%real->flonum x)))
+    '(lambda (x) (when (number? x)
+                   (if (#2%fixnum? x)
+                       (#3%fixnum->flonum x)
+                       (#2%$real->flonum 'real->flonum x)))))
+  (cptypes-equivalent-expansion?
     '(lambda (x) (when (real? x) (real->flonum x) 7))
     '(lambda (x) (when (real? x) 7)))
   (not (cptypes-equivalent-expansion?
