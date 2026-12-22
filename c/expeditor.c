@@ -53,6 +53,7 @@ static INT init_status = -1;
 
 #include <objbase.h>
 #include <io.h>
+#include "char-width.h"
 
 static HANDLE hStdout, hStdin; 
 static DWORD InMode, OutMode;
@@ -658,10 +659,40 @@ static int s_ee_write_char(wchar_t c) {
   return post_info.dwCursorPosition.X - pre_info.dwCursorPosition.X;
 }
 
-static int s_ee_char_width(UNUSED wchar_t c)
+static IBOOL s_in_width_ranges(wchar_t c, const char_width_range *ranges, INT n)
 {
-  /* There's no `wcwidth` on Windows. An editor can gather results
-     from `s_ee_write_char`, though. */
+  INT lo = 0, hi = n;
+
+  while (lo < hi) {
+    INT mid = (lo + hi) / 2;
+    if (c < ranges[mid].first)
+      hi = mid;
+    else if (c > ranges[mid].last)
+      lo = mid + 1;
+    else
+      return 1;
+  }
+
+  return 0;
+}
+
+static int s_ee_char_width(wchar_t c)
+{
+  /* There's no `wcwidth` on Windows, so we use a table generated from
+     Unicode data. The console might disagree; in particular, older
+     consoles do not support zero-width characters. An editor can
+     gather actual widths from `s_ee_write_char`.
+
+     A character outside the BMP arrives here as two surrogates, each
+     with width 1. */
+  if (c < 0x80)
+    return 1;
+  if (s_in_width_ranges(c, double_width_ranges,
+                        sizeof(double_width_ranges) / sizeof(char_width_range)))
+    return 2;
+  if (s_in_width_ranges(c, zero_width_ranges,
+                        sizeof(zero_width_ranges) / sizeof(char_width_range)))
+    return 0;
   return 1;
 }
 

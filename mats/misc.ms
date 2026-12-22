@@ -5775,3 +5775,81 @@
        (black-box (expt 2 to-power))
        (loop (sub1 i))))))
   )
+
+(unless (memq (machine-type) '(pb tpb))
+(mat expeditor
+  (begin
+    (define (char-width c)
+      (case c
+        [(#\あ #\い #\う) 2]
+        [(#\x301) 0]
+        [else 1]))
+
+    (define (ascii-line-breaks pw cols n)
+      (define start (fxremainder pw cols))
+      (define nbreaks (fxquotient (fx+ start n) cols))
+      (map (lambda (i)
+             (fx- (fx* cols (fx+ i 1)) start))
+           (iota nbreaks)))
+
+    (define (ascii-pos->index start end start-pcol pcol)
+      (fxmin (fx+ start (fx- pcol start-pcol)) end))
+
+    (andmap procedure? (list char-width
+                             ascii-line-breaks
+                             ascii-pos->index)))
+
+  (equal? (#%$ee-line-breaks 2 20 char-width "abc") '())
+  (equal? (#%$ee-line-breaks 0 4 char-width "") '())
+  (equal? (#%$ee-line-breaks 2 4 char-width "ab") '(2))
+  (equal? (#%$ee-line-breaks 0 4 char-width "abcd") '(4))
+  (equal? (#%$ee-line-breaks 0 4 char-width "abcdefgh") '(4 8))
+  (equal? (#%$ee-line-breaks 0 4 char-width "abあ") '(3))
+  (equal? (#%$ee-line-breaks 0 3 char-width "abあ") '(2))
+  (equal? (#%$ee-line-breaks 0 4 char-width "aあい") '(2))
+  (equal? (#%$ee-line-breaks 0 3 char-width "あいう") '(1 2))
+  (equal? (#%$ee-line-breaks 3 4 char-width "あ") '(0))
+  (equal? (#%$ee-line-breaks 4 4 char-width "ab") '())
+  (equal? (#%$ee-line-breaks 5 4 char-width "abc") '(3))
+  (equal? (#%$ee-line-breaks 0 1 char-width "あ") '(1))
+  (equal? (#%$ee-line-breaks 0 1 char-width "aあb") '(1 2 3))
+  (equal? (#%$ee-line-breaks 0 2 char-width "ae\x301;") '(3))
+  (equal? (#%$ee-line-breaks 0 3 char-width "ae\x301;") '())
+  (equal? (#%$ee-line-breaks 2 4 char-width "\x301;a") '())
+
+  (equal? (#%$ee-pos->index char-width "あいう" 0 3 2 5) 1)
+  (equal? (#%$ee-pos->index char-width "ae\x301;b" 0 4 2 4) 3)
+
+  (andmap (lambda (cols)
+            (andmap (lambda (pw)
+                      (andmap (lambda (n)
+                                (equal? (#%$ee-line-breaks pw cols (lambda (c) 1) (make-string n #\a))
+                                        (ascii-line-breaks pw cols n)))
+                              (iota 13)))
+                    (iota (fx+ (fx* cols 2) 2))))
+          (map fx1+ (iota 5)))
+
+  (andmap (lambda (end)
+            (andmap (lambda (start)
+                      (andmap (lambda (start-pcol)
+                                (andmap (lambda (pcol)
+                                          (equal? (#%$ee-pos->index (lambda (c) 1) (make-string end #\a) start end start-pcol pcol)
+                                                  (ascii-pos->index start end start-pcol pcol)))
+                                        (map (lambda (x) (fx+ x start-pcol)) (iota 3))))
+                              (iota 3)))
+                    (iota (fx+ end 1))))
+          (iota 5))
+))
+
+;; On Windows, character widths are from a generated table instead of `wcwidth`
+(mat expeditor-char-width
+  (or (not (windows?))
+      (not (foreign-entry? "(cs)ee_char_width"))
+      (let ([char-width (foreign-procedure "(cs)ee_char_width" (wchar_t) int)])
+        (andmap (lambda (p) (eqv? (char-width (car p)) (cdr p)))
+                '((#\a . 1) (#\x7F . 1) (#\xAD . 1) (#\xE9 . 1) (#\x3B1 . 1)
+                  (#\x2FF . 1) (#\x300 . 0) (#\x36F . 0) (#\x370 . 1)
+                  (#\x200D . 0) (#\xFEFF . 0)
+                  (#\x10FF . 1) (#\x1100 . 2) (#\x115F . 2) (#\x1160 . 1)
+                  (#\x3042 . 2) (#\x3099 . 0) (#\x4E00 . 2) (#\xAC00 . 2)
+                  (#\xFF01 . 2) (#\xFF61 . 1) (#\xFFE6 . 2) (#\xFFFF . 1))))))
