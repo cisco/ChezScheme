@@ -1893,6 +1893,44 @@
             (dynamic-wind (lambda () #f) (lambda (x) (unbox b)) (lambda () (box? b))))
          '(lambda (b)
             (dynamic-wind (lambda () #f) (lambda (x) (unbox b)) (lambda () #t)))))
+  (cptypes-equivalent-expansion?
+    '(lambda (y)
+       (if (dynamic-wind (lambda () 1)
+                         (lambda () 1)
+                         (lambda () (<= y 1)))
+           2
+           3))
+    '(lambda (y)
+       (dynamic-wind (lambda () 1)
+                     (lambda () 1)
+                     (lambda () (<= y 1)))
+       2))
+  (cptypes-equivalent-expansion?
+    '(lambda (x y)
+       (if (dynamic-wind (lambda () 1)
+                         (lambda () x)
+                         (lambda () (<= y 1)))
+           (real? y)
+           #f))
+    '(lambda (x y)
+       (if (dynamic-wind (lambda () 1)
+                         (lambda () x)
+                         (lambda () (<= y 1)))
+           #t
+           #f)))
+  (cptypes-equivalent-expansion?
+    '(lambda (x y)
+       (if (dynamic-wind (lambda () 1)
+                         (lambda () x)
+                         (lambda () (<= y 1)))
+           #f
+           (real? y)))
+    '(lambda (x y)
+       (if (dynamic-wind (lambda () 1)
+                         (lambda () x)
+                         (lambda () (<= y 1)))
+           #f
+           #t)))
 )
 
 (mat cptypes-result-type
