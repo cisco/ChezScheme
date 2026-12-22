@@ -4343,6 +4343,15 @@ x86\_64 has been fixed.
 %-----------------------------------------------------------------------------
 \section{Performance Enhancements}\label{section:performance}
 
+\subsection{Faster eqv hashing of negative bignums (10.5.0)}
+
+Speeds up hashing negative bignums to match the cost of hashing
+positive ones.  Before, it could be hundreds of times slower to hash
+negative bignums than positive ones because eqv-based hashing uses
+`bitwise-bit-field` which is slower on negative bignums than positive
+ones. Instead, extract the bits from the absolute value of the number
+and mix in the sign separately.
+
 \subsection{Faster bytevector and vector fill at optimize level 3 (10.5.0)}
 
 On non-Windows x86\_64, \scheme{bytevector-fill!} (and
