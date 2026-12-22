@@ -3135,6 +3135,12 @@ in fasl files does not generally make sense.
 %-----------------------------------------------------------------------------
 \section{Bug Fixes}\label{section:bugfixes}
 
+\subsection{Passing \scheme{#\xFFFF} as a \scheme{wchar_t} argument (10.5.0)}
+
+On platforms where \scheme{wchar_t} is 16 bits, such as Windows,
+a procedure created by \scheme{foreign-procedure} rejected the
+character \scheme{#\xFFFF} for a \scheme{wchar_t} argument,
+although it fits in 16 bits.
 
 \subsection{Repair type recovery for exact constants and flonums (10.5.0)}
 

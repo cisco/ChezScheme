@@ -9122,7 +9122,7 @@
                                                       #'(char->integer x)
                                                       #'(or (and (char? x)
                                                                  (let ([x (char->integer x)])
-                                                                   (and (fx< x #xffff) x)))
+                                                                   (and (fx<= x #xffff) x)))
                                                             (err ($moi) x))))
                                                (unsigned-16))]
                                       [(32) #`(()
