@@ -1878,10 +1878,12 @@
                                  (allalphahex (fx+ i 1)))))))))))
     (case-lambda
       [(x)
-       (if (char? x)
-           (let ([ls (hashtable-ref char-name-table x '())])
-             (and (not (null? ls)) (car ls)))
-           (and (symbol? x) ($sgetprop x '*char-name* #f)))]
+       (cond
+         [(char? x)
+          (let ([ls (hashtable-ref char-name-table x '())])
+            (and (not (null? ls)) (car ls)))]
+         [(symbol? x) ($sgetprop x '*char-name* #f)]
+         [else ($oops 'char-name "~s is not a symbol or character" x)])]
       [(x c)
        (unless (and (symbol? x) (valid-name? (symbol->string x)))
          ($oops 'char-name

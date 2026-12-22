@@ -1677,6 +1677,8 @@
   (eqv? (char-name #\alarm) 'alarm)
   (eqv? (char-name 'esc) #\esc)
   (eqv? (char-name #\esc) 'esc)
+  (error? (char-name 1))
+  (error? (char-name #f))
   (error? (read (open-input-string "#\\foo")))
   (and (eqv? (char-name 'foo #\003) (void))
        (eqv? (char-name 'foo) #\003)
