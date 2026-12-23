@@ -1893,6 +1893,41 @@
             (dynamic-wind (lambda () #f) (lambda (x) (unbox b)) (lambda () (box? b))))
          '(lambda (b)
             (dynamic-wind (lambda () #f) (lambda (x) (unbox b)) (lambda () #t)))))
+  (cptypes/nocp0-equivalent-expansion?
+    '(lambda ()
+       (dynamic-wind
+         (lambda () (eq? 'a 'a))
+         (lambda () (eq? 'b 'b))
+         (lambda () (eq? 'c 'c))))
+    '(lambda ()
+       (dynamic-wind
+         (lambda () #t)
+         (lambda () #t)
+         (lambda () #t))))
+  (cptypes/nocp0-equivalent-expansion?
+    '(lambda ()
+       (dynamic-wind
+         (eq? 'd 'd)
+         (lambda () (eq? 'a 'a))
+         (lambda () (eq? 'b 'b))
+         (lambda () (eq? 'c 'c))))
+    '(lambda ()
+       (dynamic-wind
+         #t
+         (lambda () #t)
+         (lambda () #t)
+         (lambda () #t))))
+  (cptypes/nocp0-equivalent-expansion?
+    '(lambda ()
+       (r6rs:dynamic-wind
+         (lambda () (eq? 'a 'a))
+         (lambda () (eq? 'b 'b))
+         (lambda () (eq? 'c 'c))))
+    '(lambda ()
+       (r6rs:dynamic-wind
+         (lambda () #t)
+         (lambda () #t)
+         (lambda () #t))))
 )
 
 (mat cptypes-result-type
