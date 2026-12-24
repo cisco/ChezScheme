@@ -3572,6 +3572,14 @@ If \var{equal-proc} is \scheme{#f}, any existing association between
 In the second form, \scheme{record-type-equal-procedure} returns
 the equality procedure associated with \var{rtd}, if any, otherwise \scheme{#f}.
 
+If an equality procedure is associated with \var{rtd} before code that uses
+the record type is compiled, the compiler may use the procedure to compare
+instances at compile time, and the effect of changing or dropping the
+association later is undefined.
+A record type that does not have its own equality procedure when the code
+is compiled can still be given one later, even if it inherits one from a
+parent type.
+
 When changing a record type's equality procedure, the record type's
 hash procedure, if any, should be updated if necessary to maintain
 the property that it produces the same hash value for any two

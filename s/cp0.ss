@@ -2099,31 +2099,22 @@
              ; argument is discovered to be a list.  nothing more we can do here.
              (residualize-primcall pr #f opnds ctxt sc)]))))
 
-    (define contains-record?
-      (lambda (x)
-        (let ([ht (make-eq-hashtable)]) ; x may have shared or cyclic structure
-          (let f ([x x])
-            (or ($record? x)
-                (and (or (pair? x) (vector? x) (box? x) ($stencil-vector? x))
-                     (let ([a (eq-hashtable-cell ht x #f)])
-                       (and (not (cdr a))
-                            (begin
-                              (set-cdr! a #t)
-                              (cond
-                                [(pair? x) (or (f (car x)) (f (cdr x)))]
-                                [(vector? x) (ormap f (vector->list x))]
-                                [(box? x) (f (unbox x))]
-                                [else
-                                 (ormap (lambda (i) (f ($stencil-vector-ref x i)))
-                                   (iota ($stencil-vector-length x)))]))))))))))
-
     (define might-compare-records?
       ; equal? compares two records with a procedure that can be set at run time by
       ; record-type-equal-procedure or default-record-equal-procedure, so the result
-      ; isn't known at compile time if both arguments contain records
+      ; isn't known at compile time if both arguments contain records, unless the type
+      ; of every record already has its own equality procedure.  inheriting one isn't
+      ; enough, since the type might still get its own.
       (lambda (sym objs)
+        (define contains-record?
+          (lambda (x)
+            (not (andmap-record-type (lambda (rtd) #f) x))))
+        (define has-equal-procedures?
+          (lambda (x)
+            (andmap-record-type record-type-equal-procedure x)))
         (and (memq sym '(equal? member assoc))
-             (andmap contains-record? objs))))
+             (andmap contains-record? objs)
+             (not (andmap has-equal-procedures? objs)))))
 
     (define fold-primref2
       (lambda (pr sym opnds pflags ctxt sc wd name moi)

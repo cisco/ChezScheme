@@ -21,7 +21,8 @@
          preinfo-call-can-inline? preinfo-call-no-return? preinfo-call-single-valued?
          prelex? make-prelex prelex-name prelex-name-set! prelex-flags prelex-flags-set!
          prelex-source prelex-operand prelex-operand-set! prelex-uname make-prelex*
-         target-fixnum? target-fixnum-power-of-two target-bignum?)
+         target-fixnum? target-fixnum-power-of-two target-bignum?
+         andmap-record-type)
 
   (module (lookup-primref primref? primref-name primref-flags primref-arity primref-level)
     (include "primref.ss")
@@ -123,6 +124,32 @@
       (and (integer? x) (exact? x))))
 
   (include "target-fixnum.ss")
+
+  ; checks that ok? returns true for the type of every record in the constant x,
+  ; including any record in a field of another record
+  (define andmap-record-type
+    (lambda (ok? x)
+      (let ([ht (make-eq-hashtable)]) ; x may have shared or cyclic structure
+        (define seen?
+          (lambda (x)
+            (or (eq-hashtable-ref ht x #f)
+                (begin (eq-hashtable-set! ht x #t) #f))))
+        (let f ([x x])
+          (cond
+            [(pair? x) (or (seen? x) (and (f (car x)) (f (cdr x))))]
+            [(vector? x) (or (seen? x) (andmap f (vector->list x)))]
+            [(box? x) (or (seen? x) (f (unbox x)))]
+            [($stencil-vector? x)
+             (or (seen? x)
+                 (andmap (lambda (i) (f ($stencil-vector-ref x i)))
+                   (iota ($stencil-vector-length x))))]
+            [($record? x)
+             (or (seen? x)
+                 (let ([rtd ($record-type-descriptor x)])
+                   (and (ok? rtd)
+                        (andmap (lambda (i) (f ((csv7:record-field-accessor rtd i) x)))
+                          (iota (length (csv7:record-type-field-names rtd)))))))]
+            [else #t])))))
 
   (define $prelex?
     (lambda (x)

@@ -3409,7 +3409,8 @@
 
 (mat record-equal/cp0
  ; test that cp0 doesn't fold equal?, member, or assoc when records might be
- ; compared, since the equality procedure can be set or changed at run time
+ ; compared, since the equality procedure can be set at run time, unless the type
+ ; of every record already has its own equality procedure
   (begin
     (define-record-type E+C$a
       (fields x y))
@@ -3421,20 +3422,40 @@
     (define (E+C$a-equal? a1 a2 eql?)
       (eql? (E+C$a-x a1) (E+C$a-x a2)))
 
+    ; E+C$c already has an equality procedure, and E+C$d inherits it
+    (define-record-type E+C$c
+      (fields x y))
+
+    (record-type-equal-procedure (record-type-descriptor E+C$c)
+      (lambda (c1 c2 eql?)
+        (eql? (E+C$c-x c1) (E+C$c-x c2))))
+
+    (define-record-type E+C$d
+      (parent E+C$c)
+      (fields z))
+
+    (define (E+C$d-equal? d1 d2 eql?)
+      (eql? (E+C$d-z d1) (E+C$d-z d2)))
+
     (define (E+C$compile expr)
       (parameterize ([enable-cp0 #t] [#%$suppress-primitive-inlining #f])
         (eval `(let () (import scheme) (lambda () ,expr)))))
 
-    ; compiles expr before E+C$a has an equality procedure, then returns a list of
-    ; its values without an equality procedure and with E+C$a-equal?
-    (define (E+C$eval expr)
-      (let* ([rtd (record-type-descriptor E+C$a)]
-             [th (E+C$compile expr)]
+    ; compiles expr, then returns a list of its values before and after rtd gets
+    ; its own equality procedure
+    (define (E+C$eval-with rtd equal-proc expr)
+      (let* ([th (E+C$compile expr)]
              [before (th)])
-        (record-type-equal-procedure rtd E+C$a-equal?)
+        (record-type-equal-procedure rtd equal-proc)
         (let ([after (th)])
           (record-type-equal-procedure rtd #f)
           (list before after))))
+
+    (define (E+C$eval expr)
+      (E+C$eval-with (record-type-descriptor E+C$a) E+C$a-equal? expr))
+
+    (define (E+C$eval-d expr)
+      (E+C$eval-with (record-type-descriptor E+C$d) E+C$d-equal? expr))
 
     (define (E+C$cycle x)
       (let ([ls (list 'a x)])
@@ -3446,6 +3467,11 @@
     (define E+C$a3 (make-E+C$a 2 3))
     (define E+C$b1 (make-E+C$b 1 2))
     (define E+C$b2 (make-E+C$b 1 3))
+    (define E+C$c1 (make-E+C$c 1 2))
+    (define E+C$c2 (make-E+C$c 1 3))
+    (define E+C$c3 (make-E+C$c 2 3))
+    (define E+C$d1 (make-E+C$d 1 2 3))
+    (define E+C$d2 (make-E+C$d 1 2 4))
 
     #t)
 
@@ -3486,6 +3512,51 @@
     (let ([th (E+C$compile `(equal? ',E+C$a1 ',E+C$a2))])
       (list (th) (parameterize ([default-record-equal-procedure E+C$a-equal?]) (th))))
     '(#f #t))
+  (equal?
+    (let ([th (parameterize ([default-record-equal-procedure E+C$a-equal?])
+                (E+C$compile `(equal? ',E+C$a1 ',E+C$a2)))])
+      (th))
+    #f)
+
+  ; a record within a field of a record whose type has an equality procedure
+  (equal?
+    (E+C$eval `(equal? ',(make-E+C$c E+C$a1 1) ',(make-E+C$c E+C$a2 1)))
+    '(#f #t))
+  (equal?
+    (E+C$eval `(equal? ',(make-E+C$c (list E+C$a1) 1) ',(make-E+C$c (list E+C$a2) 1)))
+    '(#f #t))
+
+  ; an inherited equality procedure, which applies until the type gets its own
+  (equal? (E+C$eval-d `(equal? ',E+C$d1 ',E+C$d2)) '(#t #f))
+  (equal? (E+C$eval-d `(equal? ',E+C$c1 ',E+C$d1)) '(#t #f))
+  (equal? (E+C$eval-d `(equal? ',E+C$d1 ',E+C$c1)) '(#t #f))
+  (equal? (E+C$eval-d `(equal? '#(,E+C$d1) '#(,E+C$d2))) '(#t #f))
+  (equal? (E+C$eval-d `(and (member ',E+C$d1 '(a ,E+C$d2)) #t)) '(#t #f))
+  (equal?
+    ((E+C$compile
+       '(let ()
+          (define-record-type e
+            (nongenerative)
+            (parent E+C$c)
+            (fields z))
+          (record-type-equal-procedure (record-type-descriptor e)
+            (lambda (e1 e2 eql?) (eql? (e-z e1) (e-z e2))))
+          (list
+            (equal? (make-e 1 2 3) (make-e 1 2 4))
+            (equal? (make-e 1 2 3) (make-e 2 2 3))))))
+    '(#f #t))
+
+  ; an equality procedure that raises an exception does so at run time
+  (begin
+    (define-record-type E+C$f
+      (fields x))
+    (record-type-equal-procedure (record-type-descriptor E+C$f)
+      (lambda (f1 f2 eql?) (raise 'E+C$oops)))
+    #t)
+  (eq?
+    (let ([th (E+C$compile `(equal? ',(make-E+C$f 1) ',(make-E+C$f 1)))])
+      (guard (c [#t c]) (th)))
+    'E+C$oops)
 
   ; the library isn't invoked until after the use of its record type is compiled
   (begin
@@ -3502,7 +3573,26 @@
            (import (testlib-E+C))
            (equal? (make-r 'x) (make-r 'x))))))
 
- ; make sure cp0 still folds otherwise
+ ; make sure cp0 still folds if the type of every record has its own equality procedure
+  (test-cp0-expansion `(equal? ',E+C$c1 ',E+C$c2) #t)
+  (test-cp0-expansion `(equal? ',E+C$c1 ',E+C$c3) #f)
+  (test-cp0-expansion `(equal? '(a . ,E+C$c1) '(a . ,E+C$c2)) #t)
+  (test-cp0-expansion `(equal? '#(a (,E+C$c1)) '#(a (,E+C$c2))) #t)
+  (test-cp0-expansion `(equal? ',(box E+C$c1) ',(box E+C$c2)) #t)
+  (test-cp0-expansion
+    `(equal? ',(stencil-vector 5 'a E+C$c1) ',(stencil-vector 5 'a E+C$c2))
+    #t)
+  (test-cp0-expansion `(equal? ',(E+C$cycle E+C$c1) ',(E+C$cycle E+C$c2)) #t)
+  (test-cp0-expansion `(equal? ',(make-E+C$c E+C$c1 1) ',(make-E+C$c E+C$c2 2)) #t)
+  (test-cp0-expansion `(equal? ',(make-E+C$c E+C$c1 1) ',(make-E+C$c E+C$c3 1)) #f)
+  (test-cp0-expansion
+    `(member ',E+C$c1 '(a ,E+C$c3 ,E+C$c2))
+    (lambda (x) (equal? x `'(,E+C$c2))))
+  (test-cp0-expansion
+    `(assoc ',E+C$c1 '((a . 1) (,E+C$c3 . 2) (,E+C$c2 . 3)))
+    (lambda (x) (equal? x `'(,E+C$c2 . 3))))
+
+ ; make sure cp0 still folds if records can't be compared
   (test-cp0-expansion '(equal? '(a "b" #(3.0 #&c)) '(a "b" #(3.0 #&c))) #t)
   (test-cp0-expansion '(equal? '(a "b" #(3.0 #&c)) '(a "b" #(3.0 #&d))) #f)
   (test-cp0-expansion `(equal? ',(E+C$cycle 'b) ',(E+C$cycle 'b)) #t)
