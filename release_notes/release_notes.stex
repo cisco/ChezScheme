@@ -3136,6 +3136,24 @@ in fasl files does not generally make sense.
 %-----------------------------------------------------------------------------
 \section{Bug Fixes}\label{section:bugfixes}
 
+\subsection{Repair lists left behind by lowering \scheme{collect-maximum-generation} (10.5.0)}
+
+When \scheme{collect-maximum-generation} is lowered, a collection moves
+the objects of the old maximum generation to the new one. Three of the
+collector's lists for the old maximum generation stayed behind: the
+backreferences reported by \scheme{object-backreferences}, the child
+processes started by \scheme{process} and \scheme{open-process-ports},
+and, when object counts were disabled, the record types reported by
+\scheme{object-counts}. The next collection of the new maximum
+generation reclaimed the pairs of those lists while the old generation
+still referred to them. So \scheme{object-counts} could stop reporting
+a record type, and once the maximum generation was raised again,
+\scheme{object-backreferences} could return reclaimed memory and a
+collection could read it and crash. The lists now move with the
+objects. Also, \scheme{object-backreferences} no longer returns
+\scheme{0} in place of an empty list for a generation that has never
+been collected.
+
 \subsection{Repair dirty-segment lists in parallel collection of old locked objects (10.5.0)}
 
 In a threaded build, a parallel collection could drop an object from
