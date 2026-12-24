@@ -3146,6 +3146,35 @@ an equality procedure with \scheme{record-type-equal-procedure} or
 \scheme{default-record-equal-procedure}, so the equality procedure was
 ignored.
 
+\subsection{Repair lists left behind by lowering \scheme{collect-maximum-generation} (10.5.0)}
+
+When \scheme{collect-maximum-generation} is lowered, a collection moves
+the objects of the old maximum generation to the new one. Three of the
+collector's lists for the old maximum generation stayed behind: the
+backreferences reported by \scheme{object-backreferences}, the child
+processes started by \scheme{process} and \scheme{open-process-ports},
+and, when object counts were disabled, the record types reported by
+\scheme{object-counts}. The next collection of the new maximum
+generation reclaimed the pairs of those lists while the old generation
+still referred to them. So \scheme{object-counts} could stop reporting
+a record type, and once the maximum generation was raised again,
+\scheme{object-backreferences} could return reclaimed memory and a
+collection could read it and crash. The lists now move with the
+objects. Also, \scheme{object-backreferences} no longer returns
+\scheme{0} in place of an empty list for a generation that has never
+been collected.
+
+\subsection{Repair dirty-segment lists in parallel collection of old locked objects (10.5.0)}
+
+In a threaded build, a parallel collection could drop an object from
+the record of older objects that refer to younger ones, so that a later
+collection did not update the object when what it referred to moved, and
+the object was left referring to memory that had been freed. The fault
+needed an object that had been locked with \scheme{lock-object} before
+its first collection and that was stored into after it had reached an
+older generation. The collections that \scheme{collect} performs by
+default could cause it.
+
 \subsection{Passing \scheme{#\xFFFF} as a \scheme{wchar_t} argument (10.5.0)}
 
 On platforms where \scheme{wchar_t} is 16 bits, such as Windows,

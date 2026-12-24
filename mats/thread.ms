@@ -1693,6 +1693,44 @@
    (void))
 )
 
+(mat parallel-gc-old-locked-object
+  ;; A parallel collection takes the segment of an old object that was
+  ;; locked before its first collection off its dirty-segment list, since
+  ;; it sweeps the object in any case. Check that a later store into the
+  ;; object leaves the lists alone: another object that joined the list
+  ;; since then must still be updated when what it refers to moves. (In a
+  ;; separate process, which can make all its collections parallel ones.)
+  (equal?
+    (separate-eval
+      '(let ([m (make-mutex)] [c (make-condition)])
+         (collect-request-handler void)
+         ;; with a second thread that only waits, and a thread that
+         ;; preserves ownership, collections are parallel
+         (with-mutex m
+           (fork-thread
+             (lambda ()
+               (with-mutex m (condition-signal c) (condition-wait c m))))
+           (condition-wait c m))
+         (thread-preserve-ownership!)
+         (collect (collect-maximum-generation))
+         ;; the rest are collections that `(collect)` makes, too
+         (let ([x (list 0)] [v (vector 0)])
+           (lock-object x)
+           (collect 0 1)
+           (set-car! x (string #\x))
+           ;; x and v go to generation 2, and x's string to 1
+           (collect 2 1 3)
+           (let ([s (string #\s)])
+             (vector-set! v 0 s)
+             ;; x's segment leaves the list for 2 -> 1, and v's joins it
+             (collect 1 1 2)
+             (set-car! x (string #\y))
+             ;; s goes to generation 2
+             (collect 1 1 2)
+             (eq? (vector-ref v 0) s)))))
+    "#t\n")
+)
+
 (mat wait-for-threads
   (begin
     ;; To avoid breaking later tests that use `(collect)`,

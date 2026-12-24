@@ -6019,6 +6019,78 @@ evaluating module init
                             (list v (ephemeron-cons v (gensym))))))
 )
 
+(mat lower-collect-maximum-generation
+  ; Lowering the maximum nonstatic generation collects everything into the
+  ; old maximum generation and then hands that generation to the new one,
+  ; including the backreferences recorded for it.  (Each check here runs
+  ; in a separate process, since a lowering changes the collector's state
+  ; for whatever would run after it.)
+  (equal?
+    (separate-eval
+      '(collect-request-handler void)
+      '(let ([b (box (string #\a))])
+         (collect-maximum-generation 4)
+         (collect 4 4)
+         (enable-object-backreferences #t)
+         (collect-maximum-generation 1)
+         (collect 1 1)
+         (let ([recorded? (and (assq (unbox b) (cadr (object-backreferences))) #t)])
+           (collect 1 1)
+           (collect-maximum-generation 4)
+           (collect 0 1)
+           (and recorded? (null? (list-ref (object-backreferences) 4))))))
+    "#t\n")
+  ; A list left behind for the old maximum generation is made of pairs
+  ; that the next collection of the new maximum generation reclaims, and
+  ; the heap check reports it at that collection.  The record-type list is
+  ; kept even while object counts are disabled, as they are here when the
+  ; maximum is lowered.
+  (equal?
+    (separate-eval
+      '(collect-request-handler void)
+      `(let ()
+         (define-record-type lowered-thing (fields x))
+         (define t (make-lowered-thing 'x))
+         (let-values ([(to-stdin from-stdout from-stderr pid)
+                       (open-process-ports ,(format "~a -q" (patch-exec-path *scheme*))
+                         (buffer-mode block)
+                         (native-transcoder))])
+           ; once the child answers, list it, the record type and
+           ; backreferences for generation 4
+           (put-string to-stdin "(+ 17 44)\n")
+           (flush-output-port to-stdin)
+           (get-line from-stdout)
+           (collect-maximum-generation 4)
+           (parameterize ([enable-object-counts #t]
+                          [enable-object-backreferences #t])
+             (collect 4 4))
+           (parameterize ([enable-object-counts #f]
+                          [enable-object-backreferences #t]
+                          [#%$enable-check-heap #t])
+             (collect-maximum-generation 1)
+             (collect 1 1)
+             (collect 1 1))
+           (close-port to-stdin)
+           (get-string-all from-stdout)
+           (close-port from-stdout)
+           (close-port from-stderr)
+           (let ([counts (parameterize ([enable-object-counts #t])
+                           (collect 1 1)
+                           (object-counts))])
+             (keep-live t)
+             (and (assq (record-type-descriptor lowered-thing) counts) #t)))))
+    "#t\n")
+  ; A generation that no collection has collected yet has an empty
+  ; backreference list, too.
+  (equal?
+    (separate-eval
+      '(collect-request-handler void)
+      '(collect-maximum-generation 6)
+      '(collect 0 1)
+      '(andmap null? (object-backreferences)))
+    "#t\n")
+)
+
 (mat code-write-flip
   ; A collection whose target generation is 0 raises the collector's sweep
   ; cursor for generation-0 code above the base of the region being filled.
