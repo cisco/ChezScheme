@@ -272,7 +272,10 @@ other Scheme threads to run normally. Refrain from passing collectable memory to
 \scheme{__collect_safe} foreign procedure, or use \scheme{lock-object}
 to lock the memory in place; see also \scheme{Sdeactivate_thread}. The
 \scheme{__collect_safe} declaration has no effect on a non-threaded
-version of the system.
+version of the system, and it is also ignored on a system configured
+with \scheme{--enable-wx} (see the \scheme{BUILDING} file), which supports
+hosts that enforce exclusive write versus execute memory permissions
+for an entire process.
 
 For example, calling the C \scheme{sleep} function with the default
 convention will block other Scheme threads from performing a garbage
@@ -3392,6 +3395,15 @@ pointer to a C function
 of no arguments that takes appropriate action if the initialization or
 subsequent heap-building process fails.
 If null, the default action is to call \scheme{exit(1)}.
+
+While the Scheme system is initialized, a \scheme{SIGSEGV}, \scheme{SIGBUS},
+\scheme{SIGFPE}, or \scheme{SIGILL} signal that arrives on a thread with no
+active Scheme thread context (for example, during a \scheme{__collect_safe}
+foreign call or after \scheme{Sdeactivate_thread}) is passed to the handler
+that was installed for that signal before \scheme{Sscheme_init} was called,
+if there was one. This allows an application that embeds {\ChezScheme}
+and handles those signals itself to keep doing so. \scheme{Sscheme_deinit}
+reinstalls the previous handlers.
 
 \scheme{Sset_verbose} sets verbose mode on for nonzero
 values of \var{v} and off when \var{v} is zero.

@@ -2000,6 +2000,8 @@
   ($dofmt [flags single-valued])
   ($do-wind [flags single-valued])
   ($dynamic-closure-counts [flags single-valued alloc])  ; added for closure instrumentation
+  ($ee-line-breaks [feature expeditor] [flags])
+  ($ee-pos->index [feature expeditor] [flags])
   ($emit-boot-header [flags single-valued])
   ($enum-set-members [flags single-valued])
   ($eol-style? [sig [(ptr) -> (boolean)]] [flags pure unrestricted mifoldable])

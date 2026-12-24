@@ -2214,7 +2214,9 @@ static void setup_sweep_dirty(NO_PARALLEL_UNUSED thread_gc *tgc) {
         s = dirty_si->space;
 
         if (s == space_new) {
-          /* Must be a space that has only locked objects, which we sweeep every time */
+          /* Must be a space that has only locked objects, which we sweeep every time;
+             reset min dirty byte, since the segment is no longer in a dirty list */
+          dirty_si->min_dirty_byte = 0xff;
           continue;
         }
 

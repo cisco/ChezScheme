@@ -9,6 +9,7 @@ function fetch() {
 fetch https://www.unicode.org/Public/UCD/latest/ucd/CaseFolding.txt
 fetch https://www.unicode.org/Public/UCD/latest/ucd/CompositionExclusions.txt
 fetch https://www.unicode.org/Public/UCD/latest/ucd/DerivedCoreProperties.txt
+fetch https://www.unicode.org/Public/UCD/latest/ucd/EastAsianWidth.txt
 fetch https://www.unicode.org/Public/UCD/latest/ucd/emoji/emoji-data.txt
 fetch https://www.unicode.org/Public/UCD/latest/ucd/auxiliary/GraphemeBreakProperty.txt
 fetch https://www.unicode.org/Public/UCD/latest/ucd/auxiliary/GraphemeBreakTest.txt
