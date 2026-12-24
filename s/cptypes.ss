@@ -1886,10 +1886,10 @@ Notes:
             (let* ([n-types (pred-env-intersect/base tbody tout tin)]
                    [t-types (and (eq? ctxt 'test)
                                  t-tbody
-                                 (pred-env-rebase t-tbody tin n-types))]
+                                 (pred-env-intersect/base n-types t-tbody tin))]
                    [f-types (and (eq? ctxt 'test)
                                  f-tbody
-                                 (pred-env-rebase f-tbody tin n-types))])
+                                 (pred-env-intersect/base n-types f-tbody tin))])
               (values critical? in body out rbody n-types t-types f-types))))
         
         (define-specialize/unrestricted 2 r6rs:dynamic-wind
