@@ -3605,6 +3605,87 @@
   (test-cp0-expansion `(let ([a ',E+C$a1]) (eqv? a a)) #t)
 )
 
+(mat record-equal/commonize
+ ; test that commonization doesn't treat constants as the same because of an
+ ; equality procedure that a record type inherits, since the type might still
+ ; get its own
+  (begin
+    (define-record-type E+M$a
+      (fields x))
+
+    (record-type-equal-procedure (record-type-descriptor E+M$a)
+      (lambda (a1 a2 eql?) (eql? (E+M$a-x a1) (E+M$a-x a2))))
+
+    (define-record-type E+M$b
+      (parent E+M$a)
+      (fields y))
+
+    (define-record-type E+M$c
+      (fields x))
+
+    (define-record-type E+M$d
+      (parent E+M$b)
+      (fields z))
+
+    (define (E+M$compile expr)
+      (parameterize ([enable-cp0 #t]
+                     [#%$suppress-primitive-inlining #f]
+                     [commonization-level 9])
+        (eval `(let () (import scheme) ,expr))))
+
+    ; returns #t if two procedures that should return the constants c1 and c2 end
+    ; up returning the same one
+    (define (E+M$same? c1 c2)
+      (let ([p* (E+M$compile
+                  `(let ([p1 (lambda (x) (cons (vector x x x) ',c1))]
+                         [p2 (lambda (x) (cons (vector x x x) ',c2))])
+                     (list p1 p2 p1 p2)))])
+        (eq? (cdr ((car p*) 0)) (cdr ((cadr p*) 0)))))
+
+    (define E+M$a1 (make-E+M$a 1))
+    (define E+M$b1 (make-E+M$b 1 2))
+    (define E+M$b2 (make-E+M$b 1 3))
+
+    #t)
+
+  (not (E+M$same? E+M$b1 E+M$b2))
+  (not (E+M$same? E+M$a1 E+M$b1))
+  (not (E+M$same? E+M$b1 E+M$a1))
+  (not (E+M$same? (make-E+M$d 1 2 3) (make-E+M$d 1 2 4)))
+  (not (E+M$same? (list 'a E+M$b1) (list 'a E+M$b2)))
+  (not (E+M$same? (vector E+M$b1) (vector E+M$b2)))
+  (not (E+M$same? (box E+M$b1) (box E+M$b2)))
+  (not (E+M$same? (make-E+M$a E+M$b1) (make-E+M$a E+M$b2)))
+  (not (E+M$same? (make-E+M$c E+M$b1) (make-E+M$c E+M$b2)))
+  (equal?
+    (let ([ls (E+M$compile
+                '(let ()
+                   (define-record-type child
+                     (nongenerative)
+                     (parent E+M$a)
+                     (fields y))
+                   (record-type-equal-procedure (record-type-descriptor child)
+                     (lambda (c1 c2 eql?) (eql? (child-y c1) (child-y c2))))
+                   (let ([p1 (lambda (x) (cons (vector x x x) (make-child 1 2)))]
+                         [p2 (lambda (x) (cons (vector x x x) (make-child 1 3)))])
+                     (list child-y p1 p2 p1 p2))))])
+      (map (lambda (p) ((car ls) (cdr (p 0)))) (cdr ls)))
+    '(2 3 2 3))
+
+ ; make sure that other equal constants are still the same
+  (E+M$same? (list 'a "b") (list 'a "b"))
+  (E+M$same? E+M$a1 (make-E+M$a 1))
+  (not (E+M$same? E+M$a1 (make-E+M$a 2)))
+  (E+M$same? (make-E+M$c 1) (make-E+M$c 1))
+  (not (E+M$same? (make-E+M$c 1) (make-E+M$c 2)))
+  (begin
+    (record-type-equal-procedure (record-type-descriptor E+M$b)
+      (lambda (b1 b2 eql?) (eql? (E+M$b-y b1) (E+M$b-y b2))))
+    #t)
+  (E+M$same? E+M$b1 (make-E+M$b 1 2))
+  (not (E+M$same? E+M$b1 E+M$b2))
+)
+
 (mat record19
  ; test ellipses in init expressions
   (equal?

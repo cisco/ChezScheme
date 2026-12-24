@@ -3150,6 +3150,10 @@ ignored. The effect of changing a record type's equality procedure after
 code that uses the record type has been compiled is now documented as
 undefined.
 
+Commonization no longer treats two record constants as the same because
+of an equality procedure that their type inherits from a parent type,
+since the type might still get its own.
+
 \subsection{Repair lists left behind by lowering \scheme{collect-maximum-generation} (10.5.0)}
 
 When \scheme{collect-maximum-generation} is lowered, a collection moves
