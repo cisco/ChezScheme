@@ -3136,6 +3136,17 @@ in fasl files does not generally make sense.
 %-----------------------------------------------------------------------------
 \section{Bug Fixes}\label{section:bugfixes}
 
+\subsection{Repair dirty-segment lists in parallel collection of old locked objects (10.5.0)}
+
+In a threaded build, a parallel collection could drop an object from
+the record of older objects that refer to younger ones, so that a later
+collection did not update the object when what it referred to moved, and
+the object was left referring to memory that had been freed. The fault
+needed an object that had been locked with \scheme{lock-object} before
+its first collection and that was stored into after it had reached an
+older generation. The collections that \scheme{collect} performs by
+default could cause it.
+
 \subsection{Passing \scheme{#\xFFFF} as a \scheme{wchar_t} argument (10.5.0)}
 
 On platforms where \scheme{wchar_t} is 16 bits, such as Windows,
