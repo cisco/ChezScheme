@@ -319,8 +319,11 @@ collect request mechanism, which is described in Section~\ref{SECTSMGMTGC}.
 Timer, keyboard, and collect-request interrupts are supported via a counter
 that is decremented approximately once for each call to a nonleaf procedure.
 (A leaf procedure is one that does not itself make any calls.)
-When no timer is running, this counter is set to a default value (1000
-in Version~9) when a program starts or after an interrupt occurs.
+The counter is also decremented when a continuation is invoked and when
+a return reinstates a frame of a captured continuation, so a program that
+only re-enters continuations still handles interrupts.
+When no timer is running, this counter is set to a default value (1000)
+when a program starts or after an interrupt occurs.
 If a timer is set (via \scheme{set-timer}), the counter is set to the
 minimum of the default value and the number of ticks to which the timer is
 set.
