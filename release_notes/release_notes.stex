@@ -3136,6 +3136,24 @@ in fasl files does not generally make sense.
 %-----------------------------------------------------------------------------
 \section{Bug Fixes}\label{section:bugfixes}
 
+\subsection{Repair compile-time comparison of records (10.5.0)}
+
+The compiler no longer evaluates a call to \scheme{equal?},
+\scheme{member}, or \scheme{assoc} at compile time if the call might
+compare two records, unless the type of every record in the arguments
+already has its own equality procedure. Previously, a comparison of
+instances of a record type with only immutable fields could be folded
+before the program set an equality procedure with
+\scheme{record-type-equal-procedure} or
+\scheme{default-record-equal-procedure}, so the equality procedure was
+ignored. The effect of changing a record type's equality procedure after
+code that uses the record type has been compiled is now documented as
+undefined.
+
+Commonization no longer treats two record constants as the same because
+of an equality procedure that their type inherits from a parent type,
+since the type might still get its own.
+
 \subsection{Repair lists left behind by lowering \scheme{collect-maximum-generation} (10.5.0)}
 
 When \scheme{collect-maximum-generation} is lowered, a collection moves

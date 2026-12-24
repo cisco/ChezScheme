@@ -231,9 +231,24 @@
                              (and (let ([accessor (csv7:record-field-accessor rtd i)])
                                     (e? (accessor x) (accessor y)))
                                   (f (cdr field-name*) (fx+ i 1)))))))))
+            (define inherits-equal-procedure?
+              (lambda (rtd)
+                (let ([prtd (record-type-parent rtd)])
+                  (and prtd
+                       (not (record-type-equal-procedure rtd))
+                       (or (record-type-equal-procedure prtd)
+                           (inherits-equal-procedure? prtd))))))
+            (define no-inherited-procedures?
+              (lambda (x)
+                (andmap-record-type (lambda (rtd) (not (inherits-equal-procedure? rtd))) x)))
             (parameterize ([default-record-equal-procedure record-equal?])
               ; equal? should be okay since even mutable constants aren't supposed to be mutated
-              (equal? x y))))
+              (and (equal? x y)
+                   ; ... unless it used an inherited equality procedure, since the record type might
+                   ; still get its own, which might not treat x and y as the same
+                   (or (eq? x y)
+                       (and (no-inherited-procedures? x)
+                            (no-inherited-procedures? y)))))))
         (define same?
           (lambda (e1 e2)
             (nanopass-case (Lcommonize1 Expr) e1

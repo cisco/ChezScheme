@@ -2099,6 +2099,23 @@
              ; argument is discovered to be a list.  nothing more we can do here.
              (residualize-primcall pr #f opnds ctxt sc)]))))
 
+    (define might-compare-records?
+      ; equal? compares two records with a procedure that can be set at run time by
+      ; record-type-equal-procedure or default-record-equal-procedure, so the result
+      ; isn't known at compile time if both arguments contain records, unless the type
+      ; of every record already has its own equality procedure.  inheriting one isn't
+      ; enough, since the type might still get its own.
+      (lambda (sym objs)
+        (define contains-record?
+          (lambda (x)
+            (not (andmap-record-type (lambda (rtd) #f) x))))
+        (define has-equal-procedures?
+          (lambda (x)
+            (andmap-record-type record-type-equal-procedure x)))
+        (and (memq sym '(equal? member assoc))
+             (andmap contains-record? objs)
+             (not (andmap has-equal-procedures? objs)))))
+
     (define fold-primref2
       (lambda (pr sym opnds pflags ctxt sc wd name moi)
         (safe-assert (convention-case (app-convention ctxt) [(call) #t] [else #f]))
@@ -2114,14 +2131,16 @@
                 (cond
                   [(and (all-set? (prim-mask mifoldable+) pflags)
                         (let ([objs (objs-if-constant args)])
-                          (and objs (guard (c [#t #f])
-                                      (call-with-values
-                                        (lambda () (apply ($top-level-value sym) objs))
-                                        (case-lambda
-                                          [(v) `(quote ,v)]
-                                          [v* `(call ,(app-preinfo ctxt) ,(lookup-primref 3 'values)
-                                                 ,(map (lambda (x) `(quote ,x)) v*)
-                                                 ...)])))))) =>
+                          (and objs
+                               (not (might-compare-records? sym objs))
+                               (guard (c [#t #f])
+                                 (call-with-values
+                                   (lambda () (apply ($top-level-value sym) objs))
+                                   (case-lambda
+                                     [(v) `(quote ,v)]
+                                     [v* `(call ,(app-preinfo ctxt) ,(lookup-primref 3 'values)
+                                            ,(map (lambda (x) `(quote ,x)) v*)
+                                            ...)])))))) =>
                    (lambda (e)
                      (residualize-seq '() opnds ctxt)
                      e)]
