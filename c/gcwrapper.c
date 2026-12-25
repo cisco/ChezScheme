@@ -52,6 +52,7 @@ void S_gc_init(void) {
     S_G.guardians[g] = Snil;
     S_G.locked_objects[g] = Snil;
     S_G.unlocked_objects[g] = Snil;
+    S_G.free_lock_pairs[g] = Snil;
   }
   S_G.max_nonstatic_generation = 
     S_G.new_max_nonstatic_generation = 
@@ -240,15 +241,45 @@ static IBOOL memqp(ptr x, ptr ls) {
   }
 }
 
-static IBOOL remove_first_nomorep(ptr x, ptr *pls, IBOOL look) {
-  ptr ls;
+/* The lists of locked and unlocked objects of generation g are made of
+   pairs that live in generation g, so only a collection of generation g
+   can reclaim them. When a lock or unlock takes a pair off one of these
+   lists, the pair goes onto S_G.free_lock_pairs[g], and the next lock or
+   unlock in generation g uses it again. Otherwise each lock and unlock
+   of an old object would leave a dead pair in its generation. The pair,
+   its object and its list are all in generation g, so storing into the
+   pair needs no dirty card. Collecting generation g empties
+   S_G.free_lock_pairs[g] along with the other lists. */
+
+static ptr lock_cons(ptr tc, IGEN g, ptr x, ptr ls) {
+  ptr p = S_G.free_lock_pairs[g];
+
+  if (p == Snil) {
+    p = S_cons_in(tc, (g == 0 ? space_new : space_impure), g, x, ls);
+    if (S_G.enable_object_counts) {
+      if (g != 0) S_G.countof[g][countof_pair] += 1;
+    }
+  } else {
+    S_G.free_lock_pairs[g] = Scdr(p);
+    INITCAR(p) = x;
+    INITCDR(p) = ls;
+  }
+
+  return p;
+}
+
+static IBOOL remove_first_nomorep(ptr x, IGEN g, ptr *pls, IBOOL look) {
+  ptr ls, p;
 
   for (;;) {
     ls = *pls;
     if (ls == Snil) break;
     if (Scar(ls) == x) {
+      p = ls;
       ls = Scdr(ls);
       *pls = ls;
+      INITCDR(p) = S_G.free_lock_pairs[g];
+      S_G.free_lock_pairs[g] = p;
       if (look) return !memqp(x, ls);
       break;
     }
@@ -311,11 +342,8 @@ void Slock_object(ptr x) {
         S_G.must_mark_gen0 = 1;
     }
    /* add x to locked list. remove from unlocked list */
-    S_G.locked_objects[g] = S_cons_in(tc, (g == 0 ? space_new : space_impure), g, x, S_G.locked_objects[g]);
-    if (S_G.enable_object_counts) {
-      if (g != 0) S_G.countof[g][countof_pair] += 1;
-    }
-    (void)remove_first_nomorep(x, &S_G.unlocked_objects[g], 0);
+    S_G.locked_objects[g] = lock_cons(tc, g, x, S_G.locked_objects[g]);
+    (void)remove_first_nomorep(x, g, &S_G.unlocked_objects[g], 0);
     THREAD_GC(tc)->during_alloc -= 1;
     tc_mutex_release();
   }
@@ -333,12 +361,8 @@ void Sunlock_object(ptr x) {
       --si->must_mark;
    /* remove first occurrence of x from locked list. if there are no
       others, add x to unlocked list */
-    if (remove_first_nomorep(x, &S_G.locked_objects[g], (si->space == space_new) && (si->generation > 0))) {
-      S_G.unlocked_objects[g] = S_cons_in(tc, (g == 0 ? space_new : space_impure), g, x, S_G.unlocked_objects[g]);
-      if (S_G.enable_object_counts) {
-        if (g != 0) S_G.countof[g][countof_pair] += 1;
-      }
-    }
+    if (remove_first_nomorep(x, g, &S_G.locked_objects[g], (si->space == space_new) && (si->generation > 0)))
+      S_G.unlocked_objects[g] = lock_cons(tc, g, x, S_G.unlocked_objects[g]);
     THREAD_GC(tc)->during_alloc -= 1;
     tc_mutex_release();
   }
@@ -1058,6 +1082,7 @@ void S_check_heap(IBOOL aftergc, IGEN mcg) {
     check_empty_list(S_G.guardians[g], "guardian", g);
     check_empty_list(S_G.locked_objects[g], "locked-object", g);
     check_empty_list(S_G.unlocked_objects[g], "unlocked-object", g);
+    check_empty_list(S_G.free_lock_pairs[g], "free-lock-pair", g);
     check_empty_list(S_G.rtds_with_counts[g], "rtds-with-counts", g);
     check_empty_list(S_G.gcbackreference[g], "backreference", g);
 #ifndef WIN32
@@ -1256,6 +1281,7 @@ ptr S_do_gc(IGEN max_cg, IGEN min_tg, IGEN max_tg, ptr count_roots) {
     S_G.guardians[new_g] = S_G.guardians[old_g]; S_G.guardians[old_g] = Snil;
     S_G.locked_objects[new_g] = S_G.locked_objects[old_g]; S_G.locked_objects[old_g] = Snil;
     S_G.unlocked_objects[new_g] = S_G.unlocked_objects[old_g]; S_G.unlocked_objects[old_g] = Snil;
+    S_G.free_lock_pairs[new_g] = S_G.free_lock_pairs[old_g]; S_G.free_lock_pairs[old_g] = Snil;
     S_G.buckets_of_generation[new_g] = S_G.buckets_of_generation[old_g]; S_G.buckets_of_generation[old_g] = NULL;
    /* the collector keeps rtds_with_counts even when object counts are disabled */
     S_G.rtds_with_counts[new_g] = S_G.rtds_with_counts[old_g]; S_G.rtds_with_counts[old_g] = Snil;

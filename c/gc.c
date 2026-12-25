@@ -1217,6 +1217,7 @@ ptr GCENTRY(ptr tc, ptr count_roots_ls) {
          ls = S_G.locked_objects[g];
          S_G.locked_objects[g] = Snil;
          S_G.unlocked_objects[g] = Snil;
+         S_G.free_lock_pairs[g] = Snil;
          locked_objects = S_G.locked_objects[tg];
          for (; ls != Snil; ls = Scdr(ls)) {
            ptr p = Scar(ls);

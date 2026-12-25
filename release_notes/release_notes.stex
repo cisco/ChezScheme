@@ -3136,6 +3136,19 @@ in fasl files does not generally make sense.
 %-----------------------------------------------------------------------------
 \section{Bug Fixes}\label{section:bugfixes}
 
+\subsection{Repair growth of old generations from locking and unlocking objects (10.5.0)}
+
+Locking and then unlocking an object in an old generation left one or
+two dead pairs in that generation until it was next collected. This
+happened with \scheme{lock-object} and \scheme{unlock-object}, with
+\scheme{Slock_object} and \scheme{Sunlock_object}, and inside the
+system itself: in a threaded build, a call to a \scheme{__collect_safe}
+foreign procedure normally locks the procedure's code, and a port read
+or write that can block normally locks its bytevector. A program that
+made many such calls with old code or old bytevectors kept growing its
+oldest generation until it collected that generation. The pairs are now
+reused.
+
 \subsection{Repair lists left behind by lowering \scheme{collect-maximum-generation} (10.5.0)}
 
 When \scheme{collect-maximum-generation} is lowered, a collection moves

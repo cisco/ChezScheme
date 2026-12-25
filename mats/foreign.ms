@@ -4246,6 +4246,21 @@
            (begin
              (unlock-object callable)
              (< (maximum-memory-bytes) (* 1.2 old-max)))))))
+
+  ;; make sure that calling a `__collect_safe` foreign procedure whose
+  ;; code is in the oldest generation leaves no garbage there, although
+  ;; each call locks that code
+  (or (not (threaded?))
+      (not ($can-collect-safe?))
+      (parameterize ([collect-request-handler void])
+        (let ([id (foreign-procedure __collect_safe "id" (int) int)]
+              [g (collect-maximum-generation)])
+          (collect g)
+          (let ([n (bytes-allocated g)])
+            (do ([i 0 (fx+ i 1)]) ((fx= i 10000))
+              (id i)
+              (when (fx= (fxmodulo i 1000) 0) (collect 0 0)))
+            (< (- (bytes-allocated g) n) 1000)))))
   )
 
 (mat save-errno
