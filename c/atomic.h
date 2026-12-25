@@ -47,7 +47,7 @@
 #elif defined(__riscv)
 # define STORE_FENCE()   __asm__ __volatile__ ("fence w,rw" : : : "memory")
 # define ACQUIRE_FENCE() __asm__ __volatile__ ("fence r,rw" : : : "memory")
-# define RELEASE_FENCE() __asm__ __volatile__ ("fence rw,r" : : : "memory")
+# define RELEASE_FENCE() __asm__ __volatile__ ("fence rw,w" : : : "memory")
 #elif defined(__loongarch64)
 # define STORE_FENCE()   __asm__ __volatile__ ("dbar 0" : : : "memory")
 # define ACQUIRE_FENCE() STORE_FENCE()
@@ -75,15 +75,17 @@
 # else
 #  define COMPARE_AND_SWAP_PTR(a, old, new) (_InterlockedCompareExchange((long *)(a), (long)(new), (long)(old)) == (long)(old))
 # endif
+#elif (__GNUC__ >= 5) || C_COMPILER_HAS_BUILTIN(__sync_bool_compare_and_swap)
+# define COMPARE_AND_SWAP_PTR(a, old, new) __sync_bool_compare_and_swap((ptr *)(a), TO_PTR(old), TO_PTR(new))
 #elif defined(__arm64__) || defined(__aarch64__)
 FORCEINLINE int COMPARE_AND_SWAP_PTR(volatile void *addr, void *old_val, void *new_val) {
   I64 ret;
   __asm__ __volatile__ ("mov %0, #0\n\t"
                         "0:\n\t"
-                        "ldxr x12, [%1, #0]\n\t"
+                        "ldaxr x12, [%1, #0]\n\t"
                         "cmp x12, %2\n\t"
                         "bne 1f\n\t"
-                        "stxr w7, %3, [%1, #0]\n\t"
+                        "stlxr w7, %3, [%1, #0]\n\t"
                         "cmp x7, #0\n\t"
                         "bne 1f\n\t"
                         "mov %0, #1\n\t"
@@ -96,6 +98,7 @@ FORCEINLINE int COMPARE_AND_SWAP_PTR(volatile void *addr, void *old_val, void *n
 #elif defined(__arm__) && ((arm_isa_version >= 6) || (__ARM_ARCH >= 6))
 FORCEINLINE int COMPARE_AND_SWAP_PTR(volatile void *addr, void *old_val, void *new_val) {
   int ret;
+  RELEASE_FENCE();
   __asm__ __volatile__ ("mov %0, #0\n\t"
                         "0:\n\t"
                         "ldrex r12, [%1]\n\t"
@@ -110,10 +113,9 @@ FORCEINLINE int COMPARE_AND_SWAP_PTR(volatile void *addr, void *old_val, void *n
                         : "=&r" (ret)
                         : "r" (addr), "r" (old_val), "r" (new_val)
                         : "cc", "memory", "r12", "r7");
+  if (ret) ACQUIRE_FENCE();
   return ret;
 }
-#elif (__GNUC__ >= 5) || C_COMPILER_HAS_BUILTIN(__sync_bool_compare_and_swap)
-# define COMPARE_AND_SWAP_PTR(a, old, new) __sync_bool_compare_and_swap((ptr *)(a), TO_PTR(old), TO_PTR(new))
 #elif defined(__i386__) || defined(__x86_64__)
 # if ptr_bits == 64
 #   define CAS_OP_SIZE "q"
@@ -132,12 +134,14 @@ FORCEINLINE int COMPARE_AND_SWAP_PTR(volatile void *addr, void *old_val, void *n
 FORCEINLINE int COMPARE_AND_SWAP_PTR(volatile void *addr, void *old_val, void *new_val) {
   int ret, tmp;
   __asm__ __volatile__ ("li %0, 0\n\t"
+                        "lwsync\n\t"
                         "0:\n\t"
                         "ldarx   %1,0,%2\n\t"
-                        "cmpw    %3,%1\n\t"
+                        "cmpd    %3,%1\n\t"
                         "bne- 1f\n\t"
                         "stdcx.  %4,0,%2\n\t"
                         "bne- 1f\n\t"
+                        "isync\n\t"
                         "li %0, 1\n\t"
                         "1:\n\t"
                         : "=&r" (ret), "=&r" (tmp)
