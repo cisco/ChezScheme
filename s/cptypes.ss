@@ -1207,11 +1207,11 @@ Notes:
                                            [record? 'record-instance?]
                                            [$sealed-record? '$sealed-record-instance?]
                                            [else #f])]
+                          [needs-record? (eq? (primref-name pr) 'record-instance?)]
                           [val-type (get-type val)]
-                          [to-unsafe (and (fx= level 2) 
+                          [to-unsafe (and (fx= level 2)
                                           (expr-is-rtd? rtd oldtypes) ; use the old types
-                                          (or alt-if-record
-                                              (predicate-implies? val-type '$record)))]
+                                          alt-if-record)]
                           [level (if to-unsafe 3 level)]
                           [pr (if to-unsafe
                                   (primref->unsafe-primref pr)
@@ -1221,7 +1221,9 @@ Notes:
                                   (lookup-primref (primref-level pr) alt-if-record)
                                   pr)])
                      (cond
-                       [(predicate-implies? val-type (rtd->record-predicate rtd #f))
+                       [(and (predicate-implies? val-type (rtd->record-predicate rtd #f))
+                             (or (not needs-record?)
+                                 (fx= level 3)))
                         (values (make-seq ctxt val rtd true-rec)
                                 true-rec ntypes #f #f)]
                        [(predicate-disjoint? val-type (rtd->record-predicate rtd #t))
