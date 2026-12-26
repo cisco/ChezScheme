@@ -20,6 +20,15 @@
        (mat name form ...))]))
 
 (cp0-mat cp0-regression
+ ; A lifted vector must be initialized before the RHS that uses it,
+ ; even when the vector contains a closure over the result.
+  (let ([f (eval '(lambda (u v)
+                    (letrec ([w (letrec ([x (let ([a (vector (lambda () x))])
+                                              (if (eq? a u) (eq? a v) a))])
+                                  x)])
+                      w)))])
+    (let ([x (f #f #f)])
+      (and (vector? x) (eq? x ((vector-ref x 0))))))
  ; test to keep cp0 honest about letrec's implicit assignment
   #;(letrec ((x (call/cc (lambda (k) k)))) ; invalid in r6rs
     (let ((y x))

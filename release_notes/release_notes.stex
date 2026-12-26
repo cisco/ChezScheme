@@ -3136,6 +3136,13 @@ in fasl files does not generally make sense.
 %-----------------------------------------------------------------------------
 \section{Bug Fixes}\label{section:bugfixes}
 
+\subsection{Preserve initialization order when lifting bindings (10.5.0)}
+
+When the optimizer moved a binding from the right-hand side of a
+\scheme{letrec} binding into the enclosing \scheme{letrec}, the
+right-hand side could use the moved variable before it was initialized.
+The optimizer now preserves the order of initialization in this case.
+
 \subsection{Repair lists left behind by lowering \scheme{collect-maximum-generation} (10.5.0)}
 
 When \scheme{collect-maximum-generation} is lowered, a collection moves
