@@ -3154,6 +3154,13 @@ objects. Also, \scheme{object-backreferences} no longer returns
 \scheme{0} in place of an empty list for a generation that has never
 been collected.
 
+\subsection{Fixed offsets during daylight-saving transitions (10.5.0)}
+
+On platforms with \scheme{timegm} or \scheme{_mkgmtime}, a date with an
+explicit offset is no longer adjusted to skip a gap in the local time
+zone. Previously, \scheme{make-date} and \scheme{date->time-utc} could
+move such a date by an hour.
+
 \subsection{Repair dirty-segment lists in parallel collection of old locked objects (10.5.0)}
 
 In a threaded build, a parallel collection could drop an object from

@@ -626,6 +626,13 @@
   (let ([t (current-time 'time-utc)])
     (sleep (make-time 'time-duration 0 1))
     (time<? t (date->time-utc (current-date))))
+  ;; With TZ=America/New_York, 02:30 falls in a local daylight-saving
+  ;; gap, but remains a valid time at a fixed offset of -05:00.
+  (let ([t (make-time 'time-utc 123456789 1710055800)]
+        [d (make-date 123456789 0 30 2 10 3 2024 -18000)])
+    (and (= (date-hour d) 2)
+         (time=? t (date->time-utc d))
+         (time=? t (date->time-utc (time-utc->date t -18000)))))
   (let ([t (current-time)])
     (and
      (time=? (date->time-utc (time-utc->date t)) t)

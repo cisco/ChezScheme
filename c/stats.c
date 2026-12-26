@@ -469,8 +469,30 @@ ptr S_mktime(ptr dtvec) {
   else
     orig_tzoff = (long)UNFIX(given_tzoff);
   
-  tmx.tm_isdst = -1; /* have mktime determine the DST status */
-  if ((tx = mktime(&tmx)) == (time_t)-1) return Sfalse;
+  /* A fixed offset can represent a wall time in a local DST gap.
+     Passing it through mktime would silently move it by an hour. */
+#if defined(WIN32) || defined(__APPLE__) || defined(__linux__) || defined(__GNU__) || \
+    defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__)
+  if (given_tzoff != Sfalse) {
+    tmx.tm_isdst = 0;
+#ifdef WIN32
+    if ((tx = _mkgmtime(&tmx)) == (time_t)-1) return Sfalse;
+#else
+    /* A successful timegm can also return -1, but sets the weekday. */
+    tmx.tm_wday = -1;
+    tx = timegm(&tmx);
+    if (tx == (time_t)-1 && tmx.tm_wday == -1) return Sfalse;
+#endif
+    INITVECTIT(dtvec, dtvec_isdst) = Sfalse;
+    INITVECTIT(dtvec, dtvec_tzname) = Sfalse;
+    tzoff = 0;
+  } else
+#endif
+  {
+    tmx.tm_isdst = -1; /* have mktime determine the DST status */
+    if ((tx = mktime(&tmx)) == (time_t)-1) return Sfalse;
+    tzoff = adjust_time_zone(dtvec, &tmx, given_tzoff);
+  }
 
  /* mktime may have normalized some values, set wday and yday */
   INITVECTIT(dtvec, dtvec_sec) = Sinteger(tmx.tm_sec);
@@ -481,8 +503,6 @@ ptr S_mktime(ptr dtvec) {
   INITVECTIT(dtvec, dtvec_year) = Sinteger(tmx.tm_year);
   INITVECTIT(dtvec, dtvec_wday) = Sinteger(tmx.tm_wday);
   INITVECTIT(dtvec, dtvec_yday) = Sinteger(tmx.tm_yday);
-
-  tzoff = adjust_time_zone(dtvec, &tmx, given_tzoff);
 
   if (tzoff != orig_tzoff) tx = tx - orig_tzoff + tzoff;
 
