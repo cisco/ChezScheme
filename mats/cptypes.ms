@@ -1920,6 +1920,28 @@
        (when (box? f)
          (apply f l)
          222)))
+  ; $apply must use pred-env-bottom, not the predicate symbol 'bottom, when
+  ; an argument's result predicate is disjoint from its required predicate.
+  (begin
+    (parameterize ([enable-cp0 #t]
+                   [enable-type-recovery #t]
+                   [#%$suppress-primitive-inlining #f])
+      (expand/optimize
+        '(lambda (z)
+           (if (fixnum? z)
+               (#3%$apply (lambda (x) (car x)) "x" "y")
+               #f))))
+    #t)
+  (begin
+    (parameterize ([enable-cp0 #t]
+                   [enable-type-recovery #t]
+                   [#%$suppress-primitive-inlining #f])
+      (expand/optimize
+        '(lambda (n a)
+           (if (and (string? n) (string? a))
+               (#3%$apply (lambda (x) (car x)) n a)
+               #f))))
+    #t)
 )
 
 (mat cptypes-dynamic-wind
