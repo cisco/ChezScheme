@@ -1812,8 +1812,9 @@ implementation notes:
                                                                    (when ioffsets (fxvector-set! ioffsets j bytes))
                                                                    (loop (fx+ j 1) i iend #f (fx+ bytes 4))]
                                                                   [else
-                                                                   (let ([j (decode-error j i iend bytes b1 b2 b3)])
-                                                                     (loop j i iend #f (fx+ bytes 3)))]))
+                                                                   ; all four bytes formed an invalid scalar
+                                                                   (let ([j (decode-error j i iend bytes b1 b2 b3 b4)])
+                                                                     (loop j i iend #f (fx+ bytes 4)))]))
                                                              ; fourth byte is not a continuation byte
                                                               (let ([j (decode-error j (fx+ i 3) iend bytes b1 b2 b3)])
                                                                 (loop j (fx+ i 3) iend #f (fx+ bytes 3)))))
