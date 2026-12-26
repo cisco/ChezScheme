@@ -4281,6 +4281,9 @@ cp0.mo:Expected error in mat expand-output: "expand-output: #t is not a textual 
 cp0.mo:Expected error in mat expand-output: "expand-output: #<binary output port bytevector> is not a textual output port or #f".
 cp0.mo:Expected error in mat expand/optimize-output: "expand/optimize-output: #t is not a textual output port or #f".
 cp0.mo:Expected error in mat expand/optimize-output: "expand/optimize-output: #<binary output port bytevector> is not a textual output port or #f".
+cptypes.mo:Expected error in mat cptypes-in/exact: "real->flonum: "x" is not a real number".
+cptypes.mo:Expected error in mat cptypes-in/exact: "real->flonum: 1.0+1.0i is not a real number".
+cptypes.mo:Expected error in mat cptypes-in/exact: "real->flonum: "x" is not a real number".
 5_6.mo:Expected error in mat make-vector: "make-vector: a is not a valid vector length".
 5_6.mo:Expected error in mat vector-length: "vector-length: (a b c) is not a vector".
 5_6.mo:Expected error in mat vector-ref: "vector-ref: 3 is not a valid index for #(a b c)".
