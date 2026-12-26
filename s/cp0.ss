@@ -1931,9 +1931,10 @@
                                       (for-each (lambda (id) (prelex-operand-set! id #f)) lifted)
                                       (rappend lifted ids))
                                    (rappend (lifted-vals b) vals)
-                                   ; must treat outer letrec as letrec* if assimilating
-                                   ; letrec* bindings
-                                   (or seq? (lifted-seq? b))))))]
+                                   ; The remaining RHS can use a lifted binding immediately,
+                                   ; even if the binding refers back to it under a lambda.
+                                   ; Keep their order within a recursive component.
+                                   #t))))]
                         [(prelex-assigned id)
                          (loop (cdr old-ids) (cdr opnds) (cons id ids) (cons void-rec vals) n seq?)]
                         [else (loop (cdr old-ids) (cdr opnds) ids vals n seq?)])))))))))
