@@ -4747,6 +4747,8 @@ cp0.mo:Expected error in mat expand/optimize-output: "expand/optimize-output: #<
 6.mo:Expected error in mat port-handler: "write-char: a is not a textual output port".
 6.mo:Expected error in mat port-handler: "write-char: #<input port string> is not a textual output port".
 6.mo:Expected error in mat port-handler: "non-generic-port-handler: cannot handle message write-char with argument count 3".
+6.mo:Expected error in mat char-name: "char-name: 1 is not a symbol or character".
+6.mo:Expected error in mat char-name: "char-name: #f is not a symbol or character".
 6.mo:Expected error in mat char-name: "read: invalid character name #\foo at char 0 of #<input port string>".
 6.mo:Expected error in mat char-name: "read: invalid character name #\new\line at char 0 of #<input port string>".
 6.mo:Expected error in mat char-name: "read: invalid character name #\new\x6c at char 0 of #<input port string>".
