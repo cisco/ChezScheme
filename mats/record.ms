@@ -9554,3 +9554,26 @@
       (#2%make-record-type-descriptor 'A #f #f #f #f '(2 . 0))
       #f))
 )
+
+(mat record-instance?-opaque
+  (begin
+    (define-record-type opaque-A)
+    (define-record-type opaque-B (parent opaque-A) (sealed #t) (opaque #t))
+    (define-record-type opaque-C (parent opaque-A))
+    (define opaque-b (make-opaque-B))
+    (define opaque-c (make-opaque-C))
+    (define opaque-Atd (record-type-descriptor opaque-A))
+    (define opaque-Btd (record-type-descriptor opaque-B))
+    (define opaque-Ctd (record-type-descriptor opaque-C))
+    #t)
+  (and
+    (not (record? opaque-b))
+    (record? opaque-b opaque-Btd)
+    (record? opaque-b opaque-Atd)
+    (record-instance? opaque-b opaque-Btd)
+    (record-instance? opaque-b opaque-Atd)
+    (not (record-instance? opaque-b opaque-Ctd))
+    (record-instance? opaque-c opaque-Atd)
+    (not (record-instance? opaque-c opaque-Btd)))
+  (error? (record-instance? 3 opaque-Btd))
+  (error? (record-instance? opaque-b 'not-an-rtd)))

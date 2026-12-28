@@ -2520,17 +2520,17 @@
     ($oops who "~s is not a record type descriptor" rtd))
   (#3%$sealed-record? x rtd))
 
+(define ($record? x) (#3%$record? x))
+
 (define-who ($sealed-record-instance? x rtd)
-  (unless (record? x)
+  (unless ($record? x)
     ($oops who "~s is not a record" x))
   (unless (record-type-descriptor? rtd)
     ($oops who "~s is not a record type descriptor" rtd))
   (#3%$sealed-record-instance? x rtd))
 
-(define ($record? x) (#3%$record? x))
-
 (define-who (record-instance? x rtd)
-  (unless (record? x)
+  (unless ($record? x)
     ($oops who "~s is not a record" x))
   (unless (record-type-descriptor? rtd)
     ($oops who "~s is not a record type descriptor" rtd))
