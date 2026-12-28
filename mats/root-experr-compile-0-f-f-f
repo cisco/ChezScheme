@@ -8414,6 +8414,8 @@ record.mo:Expected error in mat r6rs-records-syntactic: "invalid field specifier
 record.mo:Expected error in mat r6rs-records-syntactic: "invalid field specifier (mutable x foo-x (foo-x!))".
 record.mo:Expected error in mat define-record-type-extensions: "missing nongenerative clause and require-nongenerative-clause is #t (define-record-type foo)".
 record.mo:Expected error in mat cp0-record-ref-optimizations: "make-record-type-descriptor: invalid uid 5".
+record.mo:Expected error in mat record-instance?-opaque: "record-instance?: 3 is not a record".
+record.mo:Expected error in mat record-instance?-opaque: "record-instance?: not-an-rtd is not a record type descriptor".
 hash.mo:Expected error in mat old-hash-table: "get-hash-table: ((a . b)) is not an eq hashtable".
 hash.mo:Expected error in mat old-hash-table: "put-hash-table!: ((a . b)) is not an eq hashtable".
 hash.mo:Expected error in mat old-hash-table: "remove-hash-table!: ((a . b)) is not an eq hashtable".
