@@ -2605,3 +2605,22 @@
        (let ([x (if t (random) (div-and-mod "2" m))])
          (list x x x))))
 )
+
+(mat cptypes-record-instance-opaque
+  ; The safe `record-instance?` wrapper accepts opaque records, so cptypes
+  ; may substitute it for `record?` when the value is known to be a record.
+  (let ()
+    (define-record-type opaque-rec (fields x) (opaque #t))
+    (define r (make-opaque-rec 42))
+    (define rtd (record-type-descriptor opaque-rec))
+    (define f
+      (parameterize ([optimize-level 2] [enable-type-recovery #t])
+        (compile
+          '(lambda (x rtd)
+             (if (#3%$record? x)
+                 (record? x rtd)
+                 #f)))))
+    (and (not (record? r))
+         (record? r rtd)
+         (record-instance? r rtd)
+         (f r rtd))))
