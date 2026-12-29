@@ -530,19 +530,20 @@ Documentation notes:
       (cond
         [(fixnum? z) (if (fx< z 0) (fxnot z) z)]
         [(flonum? z) ($flhash z)]
-        [(bignum? z) (let ([len (integer-length z)]
-                           [update (lambda (hc k)
-                                     (let ([hc2 (fx+/wraparound hc (fxsll/wraparound (fx+/wraparound hc k) 10))])
-                                       (fxlogxor hc2 (fxsrl hc2 6))))])
+        [(bignum? z) (let* ([absz (abs z)]
+                            [len (integer-length absz)]
+                            [update (lambda (hc k)
+                                      (let ([hc2 (fx+/wraparound hc (fxsll/wraparound (fx+/wraparound hc k) 10))])
+                                        (fxlogxor hc2 (fxsrl hc2 6))))])
                        (let loop ([i 0] [hc 0])
                          (cond
-                           [(fx>= i len) hc]
+                           [(fx>= i len) (if (< z 0) (fxlogxor hc 1) hc)]
                            [else
                             (let ([next-i (fx+ i (fx- (fixnum-width) 1))])
                               (loop next-i
                                     (bitwise-and
                                      (most-positive-fixnum)
-                                     (update (bitwise-bit-field z i next-i)
+                                     (update (bitwise-bit-field absz i next-i)
                                              hc))))])))]
         [(ratnum? z) (number-hash (+ (* (numerator z) 5) (denominator z)))]
         [else (logxor (lognot (number-hash (real-part z))) (number-hash (imag-part z)))])))
