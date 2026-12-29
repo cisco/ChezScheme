@@ -550,7 +550,7 @@
                                   (predicate-union null-immutable-bytevector-rec bytevector*-pred))]
       [mutable-bytevector (cons null-mutable-bytevector-rec
                                 (predicate-union null-mutable-bytevector-rec bytevector*-pred))]
-      [mutable-nonempty-bytevector (cons null-immutable-bytevector-rec bytevector*-pred)]
+      [mutable-nonempty-bytevector (cons 'bottom bytevector*-pred)]
       [fxvector fxvector-pred]
       [nonempty-fxvector fxvector*-pred]
       [flvector flvector-pred]
