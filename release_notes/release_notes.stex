@@ -977,7 +977,7 @@ Useful on architectures with a weak consistency model,
 \scheme{memory-order-acquire} and \scheme{memory-order-release}
 implement fencing operators suitable for abstractions that acquire
 (load-load and load-store fence) or release (store-store and
-store-load fence) shared resources.
+load-store fence) shared resources.
 
 When a new thread is created, it now starts with the default
 exception-handler stack instead of inheriting the stack of the

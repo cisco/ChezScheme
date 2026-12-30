@@ -625,7 +625,7 @@ These procedures fence memory operations in a way that is consistent
 with acquire--release patterns. Specifically,
 \scheme{memory-order-acquire} ensures at least a load--load and
 load--store fence, and \scheme{memory-order-release} ensures at least
-a store--store and store--load fence.
+a store--store and load--store fence.
 
 
 \section{Thread Parameters\label{SECTTHREADPARAMETERS}}
