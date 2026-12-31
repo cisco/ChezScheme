@@ -7459,7 +7459,11 @@
                          (values #f #f #f)))
                    (values '() (cdr y-pat) (match (car e) (car y-pat) w r)))
                (values #f #f #f)))]
-        [(annotation? e) (f (annotation-expression e) w)]
+        [(annotation? e)
+         (let ([e* (annotation-expression e)])
+           (if (pair? e*)
+               (f e* w)
+               (values '() y-pat (match e z-pat w r))))]
         [(syntax-object? e) (f (syntax-object-expression e)
                                (join-wraps w (syntax-object-wrap e)))]
         [else (values '() y-pat (match e z-pat w r))]))))
