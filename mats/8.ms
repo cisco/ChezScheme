@@ -11792,6 +11792,20 @@
      (expand a)))
  )
 
+(mat syntax-case-dotted-tail-annotation
+  (let-values ([(form pos)
+                (get-datum/annotations
+                  (open-string-input-port "(m x . y)")
+                  (make-source-file-descriptor "foo"
+                    (open-bytevector-input-port (string->utf8 "hello")) #t)
+                  0)])
+    (eval `(let ()
+             (define-syntax m
+               (lambda (stx)
+                 (syntax-case stx ()
+                   [(_ _ ... . e) (and (syntax->annotation #'e) #t)])))
+             ,form))))
+
 (mat annotations-via-recorded-lines
   (error?
    (current-make-source-object 7))
