@@ -5242,7 +5242,7 @@
                  (guard (fixnum? d)
                    (and (fx>= d 0)
                         (let ([n (length e*)])
-                          (if (eq? pr 'list) (fx< d n) (fx< d (fx- n 1))))))
+                          (if (eq? (primref-name pr) 'list) (fx< d n) (fx< d (fx- n 1))))))
                  (doref ctxt ?x ?i e* d true)]
                 [else #f])]
              [else #f])]))

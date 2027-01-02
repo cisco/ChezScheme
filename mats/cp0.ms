@@ -2556,6 +2556,19 @@
       (expand/optimize
         '(list-ref (list* 1 2 3) 1)))
     2)
+  ; last element of a list
+  (equivalent-expansion?
+    (parameterize ([enable-cp0 #t] [#%$suppress-primitive-inlining #f] [optimize-level (max (optimize-level) 2)])
+      (expand/optimize
+        '(list-ref (list 1 2 3) 2)))
+    3)
+  ; tail of a list*, which is not an element
+  (not
+    (equivalent-expansion?
+      (parameterize ([enable-cp0 #t] [#%$suppress-primitive-inlining #f] [optimize-level (max (optimize-level) 2)])
+        (expand/optimize
+          '(list-ref (list* 1 2 3) 2)))
+      3))
   (equivalent-expansion?
     (parameterize ([enable-cp0 #t] [#%$suppress-primitive-inlining #f] [optimize-level (max (optimize-level) 2)])
       (expand/optimize
